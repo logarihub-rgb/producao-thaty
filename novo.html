@@ -21,7 +21,7 @@
 :root{
   --bg:#0f0e0d; --surface:#1a1815; --surface2:#221f1b; --ink:#ece4d4; --muted:#9a907c; --line:#2e2a24;
   --accent:#b8904f; --accent-ink:#15120e; --tape:#b8904f; --tape-soft:#2a2319; --pink:#f08bb3;
-  --ok:#8fae6b; --ok-soft:#1f2a18; --warn:#d6a74a; --warn-soft:#2e2615; --bad:#e07a5f; --bad-soft:#33201a;
+  --ok:#2e7d4f; --ok-soft:#1f2a18; --warn:#d6a74a; --warn-soft:#2e2615; --bad:#e07a5f; --bad-soft:#33201a;
   --font-display:"Playfair Display",Georgia,serif;
   --font-body:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   color-scheme:dark;
@@ -257,7 +257,7 @@ h1{font-family:var(--font-display);font-weight:800;font-size:26px} h2{font-famil
 .ext .aloc{grid-column:1/-1;margin:6px 0 2px;padding:8px 10px;border-radius:10px;background:rgba(122,170,110,.08);border:1px solid rgba(122,170,110,.25)}.aloc summary{cursor:pointer;color:var(--ok);font-weight:600;list-style:none}.aloc summary::-webkit-details-marker{display:none}.alocl{display:flex;flex-direction:column;gap:3px;margin-top:6px}.prevaloc{margin:4px 0 10px;padding:10px 12px;border-radius:10px;background:rgba(122,170,110,.08);border:1px solid rgba(122,170,110,.25)}
 .ext .d{font-size:12px;color:var(--muted)}
 .ext .v{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.ext .v.pg{color:var(--ok)}.ext .v.ab{color:var(--muted)}.ext .sl.pg{color:var(--ok)}.ext .sl.tag{justify-self:end;align-self:start;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:12px;color:var(--muted);white-space:nowrap}.ext .sl.tag.pg{border-color:rgba(143,174,107,.45);background:rgba(143,174,107,.1);color:var(--ok)}
+.ext .v.pg{color:var(--ok)}.ext .v.ab{color:var(--muted)}.ext .sl.pg{color:var(--ok)}.ext .sl.tag{justify-self:end;align-self:start;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:12px;color:var(--muted);white-space:nowrap}.ext .sl.tag.pg{border-color:rgba(46,125,79,.45);background:rgba(46,125,79,.1);color:var(--ok)}
 .ext .sl{grid-column:3;text-align:right;font-size:11px;color:var(--muted)}
 .ext .ds{grid-column:2;font-size:12px;color:var(--muted)}
 .welcome{font-size:13px;color:var(--muted)} .welcome b{color:var(--pink)}
@@ -1336,7 +1336,7 @@ function viewProdutosThaty(){
     return op ? cardPeca(op, true) : `<div class="card"><div class="lbl">${esc(p.nome)} · custo por peça</div><div class="small muted">Ainda sem produção deste modelo. O valor aparece depois do primeiro corte.</div>${adm() ? `<button class="btn sm pri" data-prod="${esc(p.id)}" style="margin-top:10px;align-self:flex-start">✏️ Editar produto</button>` : ""}</div>`; });
   return `<div class="row between"><h1>Produtos</h1>${adm() ? `<button class="btn pri sm" id="newprod">+ Novo produto</button>` : ""}</div><div class="small muted" style="margin:-4px 0 10px">Toque em um modelo para ver a conta: tecido, corte, costura e assessoria.</div>${cards.join("") || `<div class="empty">Nenhum produto cadastrado.</div>`}`;
 }
-function mascote(cl){return`<svg viewBox="0 0 100 100" ${cl?`class="${cl}"`:""} aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#1d1a14" stroke="#c9a24d" stroke-width="4"/><line x1="50" y1="14" x2="50" y2="24" stroke="#c9a24d" stroke-width="3"/><circle cx="50" cy="12" r="4.5" fill="#f0c95c"/><rect x="24" y="24" width="52" height="42" rx="14" fill="#c9a24d"/><rect x="31" y="32" width="38" height="24" rx="9" fill="#14120e"/><circle cx="42" cy="44" r="5" fill="#8fae6b"/><circle cx="58" cy="44" r="5" fill="#8fae6b"/><path d="M44 51 Q50 55 56 51" stroke="#8fae6b" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M30 70 h40 l-4 14 h-32z" fill="#c9a24d"/><path d="M42 72 L50 82 L58 72" stroke="#14120e" stroke-width="3" fill="none"/></svg>`}
+function mascote(cl){return`<svg viewBox="0 0 100 100" ${cl?`class="${cl}"`:""} aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#1d1a14" stroke="#c9a24d" stroke-width="4"/><line x1="50" y1="14" x2="50" y2="24" stroke="#c9a24d" stroke-width="3"/><circle cx="50" cy="12" r="4.5" fill="#f0c95c"/><rect x="24" y="24" width="52" height="42" rx="14" fill="#c9a24d"/><rect x="31" y="32" width="38" height="24" rx="9" fill="#14120e"/><circle cx="42" cy="44" r="5" fill="#2e7d4f"/><circle cx="58" cy="44" r="5" fill="#2e7d4f"/><path d="M44 51 Q50 55 56 51" stroke="#2e7d4f" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M30 70 h40 l-4 14 h-32z" fill="#c9a24d"/><path d="M42 72 L50 82 L58 72" stroke="#14120e" stroke-width="3" fill="none"/></svg>`}
 /* ---------- ASSISTENTE (responde na hora com os dados do app, sem IA paga) ---------- */
 let CH = null, OUVINDO = false, REC = null, VOZ = false;
 const nrm = x => String(x||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -1678,7 +1678,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 99;
+const APP_V = 100;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
