@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Thaty ✨ · Produção</title>
-<meta name="theme-color" content="#0f0e0d">
+<meta name="theme-color" content="#f4f5f9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Produção">
 <link rel="manifest" href="manifest.json">
@@ -313,6 +313,34 @@ html,body{overflow-x:hidden;max-width:100%}
 @media (min-width:761px){.cbar{bottom:0}}
 .cbar .sg{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}.cbar .sg button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:16px;padding:6px 11px;font:inherit;font-size:12.5px}
 .cbar form{display:flex;gap:8px;max-width:640px;margin:0 auto}.cbar input{flex:1;min-width:0;border-radius:22px;padding:11px 16px;background:var(--bg);border:1px solid var(--line);color:inherit}.cbar form button{border:0;border-radius:22px;background:var(--accent);color:#14110c;font:inherit;font-weight:700;padding:0 16px}.cbar form button.mic{background:#221f1b;color:var(--accent);border:1px solid var(--line);padding:0}.cbar form button.mic.on{background:#b5452f;color:#fff}
+/* ===== Thaty · cores dela (azul-marinho e rosa, fundo claro) + Apple HIG + movimento ===== */
+:root{--bg:#f4f5f9;--surface:#ffffff;--surface2:#f0f2f7;--ink:#1d2433;--muted:#5d6577;--line:#e3e6ee;--accent:#2f4a8a;--accent-ink:#ffffff;--tape:#d2477f;--tape-soft:#fbe8f0;--pink:#d2477f;--ok:#2e7d4f;--ok-soft:#e6f4ec;--warn:#9a6212;--warn-soft:#fdf3e1;--bad:#c0392b;--bad-soft:#fdecea;color-scheme:light;--font-display:Inter,-apple-system,system-ui,sans-serif}
+html body{background:var(--bg)!important;color:var(--ink);font-size:16px}
+html body header.top{background:rgba(250,251,253,.96)!important;border-bottom:.5px solid #1d243322!important;color:var(--ink)!important}
+html body nav.tabs{position:fixed!important;left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;top:auto!important;max-width:520px;margin:0 auto!important;border-radius:30px!important;background:rgba(255,255,255,.74)!important;-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid #1d243322!important;box-shadow:0 14px 34px -12px #1d243355!important;padding:4px!important;display:flex!important;isolation:isolate;overflow:hidden;z-index:7}
+html body nav.tabs button{flex:1;background:none!important;border:0!important;box-shadow:none!important;color:var(--muted)!important;font:600 11px Inter,system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:24px}
+html body nav.tabs button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html body nav.tabs button[hidden]{display:none!important}html body nav.tabs button[aria-current="page"]{color:var(--accent)!important}html body nav.tabs button[aria-current="page"] svg{fill:currentColor;fill-opacity:.16}
+.lg-pill{position:absolute;left:0;top:4px;bottom:4px;width:60px;border-radius:24px;background:#2f4a8a17;border:.5px solid #2f4a8a40;z-index:-1;transition:transform .38s cubic-bezier(.2,.9,.25,1),width .38s cubic-bezier(.2,.9,.25,1)}
+main#main{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+.fab{bottom:calc(84px + env(safe-area-inset-bottom))!important;background:var(--tape)!important;box-shadow:0 10px 24px -8px #d2477f99!important}
+.cbar{bottom:calc(78px + env(safe-area-inset-bottom))!important;background:rgba(255,255,255,.8)!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.mic{background:var(--surface2)!important}.msg.eu{color:#fff!important}
+.hero{background:radial-gradient(130% 120% at 0% 0%,#4b6ab4 0%,#2f4a8a 45%,#213766 100%)!important;color:#fff!important;border-radius:22px!important;padding:20px!important;box-shadow:0 20px 40px -18px #2f4a8a99}
+.btn{border-radius:12px!important;font-size:16px;min-height:46px;transition:transform .12s}.btn:active{transform:scale(.97)}
+.card,.box{border-radius:18px!important}
+.modal-bg{background:rgba(20,26,40,.42)!important}
+.modal{background:var(--surface)!important;border-top:0!important;border-radius:24px 24px 0 0!important;padding-top:30px!important;position:relative;touch-action:pan-y;animation:lgFolha .32s cubic-bezier(.2,.9,.25,1)}
+.modal::before{content:'';position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:#1d243333}
+.lg-x{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;background:#1d243312;color:var(--ink);font-size:16px;padding:0;z-index:2}
+#updbar{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important}
+details.ent>summary{border-color:#2f4a8a55!important;background:#2f4a8a0d!important;color:var(--ink)!important}details.ent>summary .entv,.paylbl{color:var(--accent)!important}
+.btn.big-cta2{border-color:var(--accent)!important;background:#2f4a8a12!important;color:var(--accent)!important}
+input,select,textarea{font-size:16px;border-radius:12px}
+main.lg-in{animation:lgFoco .4s cubic-bezier(.2,.8,.2,1) both}main.lg-in>*{animation:lgSobe .48s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+@keyframes lgFoco{from{filter:blur(8px);opacity:.4}to{filter:none;opacity:1}}@keyframes lgSobe{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes lgFolha{from{transform:translateY(24px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){main.lg-in,main.lg-in>*,.modal{animation:none!important}.lg-pill{transition:none}}
+@media (prefers-reduced-transparency:reduce){html body header.top,html body nav.tabs,.cbar{background:#fff!important;backdrop-filter:none}}
 </style>
 </head>
 <body>
@@ -1678,7 +1706,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 95;
+const APP_V = 96;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
@@ -1770,6 +1798,30 @@ setInterval(checaVersao, 5 * 60 * 1000);
     if (!S.user) api("login").then(j => { S.user = j.nome; store.set("pt_user", j.nome); const w = $("#who"); if (w) w.textContent = S.user; }).catch(() => {});
   }
   render();
+})();
+</script>
+<script>
+/* ===== Thaty · ícones nas abas, pílula deslizante, foco ao trocar de tela, folhas com alça ===== */
+(function(){
+  const IC={inicio:'<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',producoes:'<path d="M4 6h16M4 12h16M4 18h10"/>',financeiro:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',mais:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>'};
+  const LENTO=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const nav=document.querySelector('nav.tabs'),main=document.querySelector('main');if(!nav||!main)return;
+  const icones=()=>nav.querySelectorAll('button[data-v]').forEach(b=>{const p=IC[b.dataset.v];if(p&&!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`)});icones();
+  new MutationObserver(()=>{icones();requestAnimationFrame(()=>requestAnimationFrame(pilula))}).observe(nav,{childList:true,subtree:true});
+  const pil=document.createElement('i');pil.className='lg-pill';nav.prepend(pil);
+  function pilula(){const b=nav.querySelector('button[aria-current="page"]');if(!b){pil.style.opacity=0;return}const r=b.getBoundingClientRect(),n=nav.getBoundingClientRect();pil.style.opacity=1;pil.style.width=r.width+'px';pil.style.transform=`translateX(${r.left-n.left}px)`}
+  let ult='';const chave=()=>{const b=nav.querySelector('button[aria-current="page"]');const h=main.querySelector('h1,h2');return (b?b.dataset.v:'')+'|'+(h?h.textContent.slice(0,40):'')};
+  function entra(){if(LENTO)return;main.classList.remove('lg-in');void main.offsetWidth;[...main.children].forEach((el,i)=>el.style.setProperty('--d',Math.min(i,10)*45+'ms'));main.classList.add('lg-in')}
+  new MutationObserver(()=>{const k=chave();if(k!==ult){ult=k;entra()}requestAnimationFrame(pilula)}).observe(main,{childList:true});
+  new MutationObserver(()=>requestAnimationFrame(pilula)).observe(nav,{attributes:true,subtree:true,attributeFilter:['aria-current']});
+  addEventListener('resize',()=>requestAnimationFrame(pilula));
+  function prepara(m){if(m.dataset.lg)return;m.dataset.lg=1;const fecha=()=>{try{closeModal()}catch(e){}};
+    const x=document.createElement('button');x.className='lg-x';x.setAttribute('aria-label','Fechar');x.textContent='✕';x.onclick=e=>{e.stopPropagation();fecha()};m.prepend(x);
+    let y0=null,dy=0;m.addEventListener('touchstart',e=>{if(m.scrollTop>0||e.target.closest('input,select,textarea'))return;y0=e.touches[0].clientY;dy=0;m.style.transition='none'},{passive:true});
+    m.addEventListener('touchmove',e=>{if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);m.style.transform=`translateY(${dy}px)`},{passive:true});
+    m.addEventListener('touchend',()=>{if(y0==null)return;m.style.transition='transform .28s cubic-bezier(.2,.9,.25,1)';if(dy>110){m.style.transform='translateY(100%)';setTimeout(fecha,200)}else m.style.transform='';y0=null})}
+  new MutationObserver(()=>document.querySelectorAll('.modal').forEach(prepara)).observe(document.body,{childList:true,subtree:true});
+  requestAnimationFrame(pilula);
 })();
 </script>
 </body>
