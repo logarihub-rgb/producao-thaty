@@ -320,7 +320,7 @@ html body header.top{background:rgba(250,251,253,.96)!important;border-bottom:.5
 html body nav.tabs{position:fixed!important;left:12px!important;right:12px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;top:auto!important;max-width:520px;margin:0 auto!important;border-radius:30px!important;background:rgba(255,255,255,.74)!important;-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid #1d243322!important;box-shadow:0 14px 34px -12px #1d243355!important;padding:4px!important;display:flex!important;isolation:isolate;overflow:hidden;z-index:7}
 html body nav.tabs button{flex:1;background:none!important;border:0!important;box-shadow:none!important;color:var(--muted)!important;font:600 11px Inter,system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:24px}
 html body nav.tabs button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-html body nav.tabs button[aria-current="page"]{color:var(--accent)!important}html body nav.tabs button[aria-current="page"] svg{fill:currentColor;fill-opacity:.16}
+html body nav.tabs button[hidden]{display:none!important}html body nav.tabs button[aria-current="page"]{color:var(--accent)!important}html body nav.tabs button[aria-current="page"] svg{fill:currentColor;fill-opacity:.16}
 .lg-pill{position:absolute;left:0;top:4px;bottom:4px;width:60px;border-radius:24px;background:#2f4a8a17;border:.5px solid #2f4a8a40;z-index:-1;transition:transform .38s cubic-bezier(.2,.9,.25,1),width .38s cubic-bezier(.2,.9,.25,1)}
 main#main{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
 .fab{bottom:calc(84px + env(safe-area-inset-bottom))!important;background:var(--tape)!important;box-shadow:0 10px 24px -8px #d2477f99!important}
@@ -1803,10 +1803,11 @@ setInterval(checaVersao, 5 * 60 * 1000);
 <script>
 /* ===== Thaty · ícones nas abas, pílula deslizante, foco ao trocar de tela, folhas com alça ===== */
 (function(){
-  const IC={inicio:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',producoes:'<path d="M4 6h16M4 12h16M4 18h10"/>',financeiro:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',mais:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'};
+  const IC={inicio:'<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',producoes:'<path d="M4 6h16M4 12h16M4 18h10"/>',financeiro:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',mais:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>'};
   const LENTO=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const nav=document.querySelector('nav.tabs'),main=document.querySelector('main');if(!nav||!main)return;
-  nav.querySelectorAll('button[data-v]').forEach(b=>{const p=IC[b.dataset.v];if(p&&!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`)});
+  const icones=()=>nav.querySelectorAll('button[data-v]').forEach(b=>{const p=IC[b.dataset.v];if(p&&!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`)});icones();
+  new MutationObserver(()=>{icones();requestAnimationFrame(()=>requestAnimationFrame(pilula))}).observe(nav,{childList:true,subtree:true});
   const pil=document.createElement('i');pil.className='lg-pill';nav.prepend(pil);
   function pilula(){const b=nav.querySelector('button[aria-current="page"]');if(!b){pil.style.opacity=0;return}const r=b.getBoundingClientRect(),n=nav.getBoundingClientRect();pil.style.opacity=1;pil.style.width=r.width+'px';pil.style.transform=`translateX(${r.left-n.left}px)`}
   let ult='';const chave=()=>{const b=nav.querySelector('button[aria-current="page"]');const h=main.querySelector('h1,h2');return (b?b.dataset.v:'')+'|'+(h?h.textContent.slice(0,40):'')};
