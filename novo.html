@@ -315,26 +315,26 @@ html,body{overflow-x:hidden;max-width:100%}
 .cbar form{display:flex;gap:8px;max-width:640px;margin:0 auto}.cbar input{flex:1;min-width:0;border-radius:22px;padding:11px 16px;background:var(--bg);border:1px solid var(--line);color:inherit}.cbar form button{border:0;border-radius:22px;background:var(--accent);color:#14110c;font:inherit;font-weight:700;padding:0 16px}.cbar form button.mic{background:#221f1b;color:var(--accent);border:1px solid var(--line);padding:0}.cbar form button.mic.on{background:#b5452f;color:#fff}
 
 /*LG2*/
-/* ===== Thaty 2 · nas cores dela: brilho suave ao fundo, números modernos, botões táteis, ✓ ao salvar ===== */
-:root{--lg-azul:linear-gradient(135deg in oklch,#4a68b8 0%,#2f4a8a 52%,#1f3266 100%);--lg-rosa:linear-gradient(135deg in oklch,#f07aa9 0%,#d2477f 55%,#a8305f 100%)}
+/* ===== Thaty 2 · tema escuro e dourado: brilho suave ao fundo, números modernos, botões táteis, ✓ ao salvar ===== */
+:root{--lg-azul:linear-gradient(135deg in oklch,#d4ad6c 0%,#b8904f 52%,#8a6833 100%);--lg-rosa:linear-gradient(135deg in oklch,#d4ad6c 0%,#b8904f 55%,#8a6833 100%)}
 html,body{min-height:100dvh}
-body::before{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;background:radial-gradient(36% 26% at 10% 6%,rgb(210 71 127/.10),transparent 70%),radial-gradient(34% 28% at 94% 34%,rgb(47 74 138/.10),transparent 70%),radial-gradient(44% 32% at 40% 98%,rgb(210 71 127/.07),transparent 70%);filter:blur(30px)}
+body::before{display:none}
 .hero b,.big,.num,.kpi b,.paybox b{font-variant-numeric:tabular-nums;letter-spacing:-.025em}
 .lg-cent{font-size:.56em;opacity:.6;letter-spacing:0;margin-left:1px;font-weight:700}
-*{scrollbar-width:thin;scrollbar-color:rgb(29 36 51/.18) transparent}
-::-webkit-scrollbar{width:7px;height:0;background:transparent}::-webkit-scrollbar-thumb{background:rgb(29 36 51/.18);border-radius:7px}
-.btn.pri,.btn.tape{background:var(--lg-azul)!important;border:0!important;color:#fff!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 3px 0 #18284f,0 10px 22px -10px rgb(47 74 138/.55)!important;transition:transform .12s,box-shadow .12s}
-.btn.tape{background:var(--lg-rosa)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 3px 0 #7d2148,0 10px 22px -10px rgb(210 71 127/.55)!important}
-.btn.pri:active,.btn.tape:active{transform:translateY(2px)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.2),0 1px 0 #18284f,0 4px 10px -6px rgb(47 74 138/.5)!important}
+*{scrollbar-width:thin;scrollbar-color:rgb(236 228 212/.18) transparent}
+::-webkit-scrollbar{width:7px;height:0;background:transparent}::-webkit-scrollbar-thumb{background:rgb(236 228 212/.18);border-radius:7px}
+.btn.pri,.btn.tape{background:var(--lg-azul)!important;border:0!important;color:#15120e!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 3px 0 #5a4320,0 10px 22px -10px rgb(184 144 79/.55)!important;transition:transform .12s,box-shadow .12s}
+.btn.tape{background:var(--lg-rosa)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 3px 0 #5a4320,0 10px 22px -10px rgb(184 144 79/.55)!important}
+.btn.pri:active,.btn.tape:active{transform:translateY(2px)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.2),0 1px 0 #5a4320,0 4px 10px -6px rgb(184 144 79/.5)!important}
 .btn.lg-vai{pointer-events:none;color:transparent!important;position:relative}
 .btn.lg-vai::after{content:'';position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:2.5px solid rgb(255 255 255/.35);border-top-color:#fff;animation:lgGira .7s linear infinite}
-.lg-ok{position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));z-index:999;width:64px;height:64px;margin-left:-32px;border-radius:50%;background:linear-gradient(135deg in oklch,#f07aa9,#d2477f 45%,#2f4a8a);box-shadow:0 14px 34px -10px rgb(210 71 127/.6),inset 0 1px 0 rgb(255 255 255/.4);display:grid;place-items:center;animation:lgOkIn 1.3s cubic-bezier(.2,.9,.25,1) both;pointer-events:none}
+.lg-ok{position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));z-index:999;width:64px;height:64px;margin-left:-32px;border-radius:50%;background:linear-gradient(135deg in oklch,#d4ad6c,#b8904f 45%,#8a6833);box-shadow:0 14px 34px -10px rgb(184 144 79/.6),inset 0 1px 0 rgb(255 255 255/.4);display:grid;place-items:center;animation:lgOkIn 1.3s cubic-bezier(.2,.9,.25,1) both;pointer-events:none}
 .lg-ok svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:lgTraco .35s .18s ease forwards}
 #tabs button[aria-current="page"] svg{animation:lgIco .38s ease}
-.fab{background:var(--lg-rosa)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 2px 0 #7d2148,0 8px 18px -8px rgb(210 71 127/.6)!important}
+.fab{background:var(--lg-rosa)!important;box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 2px 0 #5a4320,0 8px 18px -8px rgb(184 144 79/.6)!important}
 .fab:active{transform:translateY(1px) scale(.97)}
-.hero{background:var(--lg-azul)!important;box-shadow:0 22px 40px -20px rgb(47 74 138/.7),inset 0 1px 0 rgb(255 255 255/.22)!important;position:relative;overflow:hidden}
-.hero::after{content:'';position:absolute;inset:0;background:radial-gradient(60% 90% at 100% 0%,rgb(240 122 169/.35),transparent 60%);pointer-events:none}
+
+
 .hero>*{position:relative;z-index:1}
 @keyframes lgGira{to{transform:rotate(360deg)}}
 @keyframes lgOkIn{0%{transform:scale(.4);opacity:0}18%{transform:scale(1.08);opacity:1}30%{transform:scale(1)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.9) translateY(10px)}}
@@ -1756,7 +1756,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 101;
+const APP_V = 102;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
