@@ -342,6 +342,7 @@ body::before{display:none}
 @keyframes lgIco{from{filter:blur(4px);opacity:.3;transform:scale(.8)}to{filter:none;opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.lg-ok,#tabs button svg{animation:none!important}}
 @media print{body::before,.lg-ok{display:none!important}}
+.lg-logo{display:block;width:84px;height:84px;border-radius:22px;margin:0 auto 12px;box-shadow:0 18px 40px -16px rgb(47 74 138/.55)}
 /*/LG2*/
 </style>
 </head>
@@ -1759,7 +1760,7 @@ function prodForm(p){
 const APP_V = 102;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
-  return `<div class="login"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
+  return `<div class="login"><img class="lg-logo" src="novo-192.png" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
     <p class="muted">Quem está entrando?</p>
     <button class="btn pri big-cta" id="entthaty">Thaty ✨</button>
     <button class="btn big-cta" id="entmanuel">Manuel</button>
