@@ -1289,6 +1289,36 @@ function lucroCard(){
     <div class="ln"><span>Assessoria</span><span class="v">${brl(assA)}</span></div>
     <div class="ln tot"><span>Lucro a receber</span><span class="v gold">${brl(assA + tecA)}</span></div></div>`;
 }
+/* ---------- Sandel: quando o corte de uma compra da Thaty termina, a entrega do corte entra sozinha no pedido ligado aos rolos dessa compra ---------- */
+const SAN_API = "https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec";
+const codCompraT = v => { const p = String(v.protocolo||""); return p && !/enviando/.test(p) ? p : (v.tipo === "pronta" ? "PE" : "EN") + "-" + String(v.aba||"").replace(/\s+/g,"").slice(0,8) + "-" + v.linha; };
+function sanFimT(c){ const o = []; for (const l of (c.log||[])){ if (l.t === "x"){ for (let j = o.length-1; j >= 0; j--) if (o[j].e === l.e){ o.splice(j,1); break; } } else o.push(l); }
+  const L = o.filter(x => x.e === "corte"), u = L[L.length-1]; return u && u.t === "f" ? String(u.em||"").slice(0,10) || today() : ""; }
+async function sanThaty(compras){
+  let pin = null; try { pin = localStorage.getItem("san_pin") || localStorage.getItem("cor_pin"); } catch(e){} if (!pin) return;
+  const j = await (await fetch(SAN_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{}}), redirect:"follow"})).json(); if (!j || !j.ok) return;
+  const Sd = j.data || {}, ids = (Sd.clientes||[]).filter(c => /tha|tati|taty/i.test(c.nome||"")).map(c => c.id);
+  const cods = {}; compras.forEach(v => cods[`${v.aba}|${v.linha}`] = codCompraT(v));
+  const ref = r => cods[r.k.split("|").slice(0,2).join("|")];
+  const ja = new Set(S.ops.flatMap(o => ((o.corte||{}).entregas||[]).map(e => e.id)));
+  (Sd.cortes||[]).filter(c => ids.includes(c.cli) && c.compra && sanFimT(c)).forEach(c => {
+    const eid = "sandel-" + c.id; if (ja.has(eid)) return;
+    const cand = S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra));
+    let op = cand.length === 1 ? cand[0] : null;
+    if (!op && cand.length > 1){ const cc = {}; (c.cores||[]).forEach(x => { const k = corCanon(x.cor); cc[k] = (cc[k]||0) + (+x.rolos||0); });
+      op = cand.find(o => { const oc = {}; (o.rolosTec||[]).filter(r => ref(r) === c.compra).forEach(r => { const k = corCanon(r.cor); oc[k] = (oc[k]||0) + 1; });
+        return Object.keys({...cc, ...oc}).every(k => (cc[k]||0) === (oc[k]||0)); }) || null; }
+    if (!op) return;
+    const enc = c.enc || {}, ret = c.ret || {}, tams = [...new Set([...Object.keys(enc), ...Object.keys(ret)])];
+    const porCor = (c.cores||[]).map(x => { const t = {}; tams.forEach(k => { const q = (+x.folhas||0) * (+enc[k]||0) + (+x.fret||0) * (+ret[k]||0); if (q) t[k] = q; });
+      return {cor: corCanon(x.cor), rolos: +x.rolos||0, qtd: sum(Object.values(t), q => q), ...(Object.keys(t).length ? {tamanhos: t} : {})}; }).filter(x => x.qtd);
+    const total = sum(porCor, x => x.qtd); if (!total) return;
+    const o = clone(op); o.corte ||= {}; o.corte.entregas ||= [];
+    o.corte.entregas.push({id: eid, data: sanFimT(c), qtd: total, obs: "Corte " + (c.cod||"") + " da Sandel", porCor});
+    o.corte.local = "SANDEL"; if (+c.preco) o.corte.custoUn = +c.preco;
+    ja.add(eid); saveOp(o); toast(`Corte ${c.cod||""} da Sandel lançado no ${opCode(op)} ✓`);
+  });
+}
 function syncPagTecido(){
   if (!adm() || S._tecSync) return; S._tecSync = true;
   setTimeout(async () => {
@@ -1304,6 +1334,7 @@ function syncPagTecido(){
           write("lanc/" + id, {tipo:"recebimento", opId:"", data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
         else if (rec <= 0.005 && ex) write("lanc/" + id, null);
       });
+      await sanThaty(compras).catch(() => {});
     } catch(e){}
   }, 1500);
 }
