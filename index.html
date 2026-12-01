@@ -616,6 +616,44 @@ function lancRow(l){
     <div class="val ${isRec?"neg":""}">${isRec?"− ":""}${brl(pn(l.valor))}</div></div>`;
 }
 
+
+/* ---------- ligação com o app Tecido (compra do tecido) e a Sandel (corte) ---------- */
+const TEC_API="https://script.google.com/macros/s/AKfycbyQv3EXg8p4_41qEuMetFS5D7rf9SCjlbpyPJ3i71U3NaOEJM9qj5SaHOn49GnSwUYc/exec";
+const SAN_API="https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec";
+const EXT={tec:null,san:null,t:0};try{const x=JSON.parse(localStorage.getItem("pt_ext")||"null");if(x){EXT.tec=x.tec;EXT.san=x.san}}catch(e){}
+const ehThaty=n=>String(n||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase()==="thaty";
+const codCompraX=x=>{const p=String(x.protocolo||"");return p&&!/enviando/.test(p)?p:(x.tipo==="pronta"?"PE":"EN")+"-"+String(x.aba||"").replace(/\s+/g,"").slice(0,8)+"-"+x.linha};
+async function extCall(url,keys,action){let pin=null;try{for(const k of keys){pin=localStorage.getItem(k);if(pin)break}}catch(e){}if(!pin)return null;
+  const r=await fetch(url,{method:"POST",body:JSON.stringify({pin,action,p:{force:false,ev:""}}),redirect:"follow"});const j=await r.json();return j&&j.ok?j.data:null}
+const sanLogX=c=>{const o=[];for(const l of (c.log||[])){if(l.t==="x"){for(let j=o.length-1;j>=0;j--)if(o[j].e===l.e){o.splice(j,1);break}}else o.push(l)}return o};
+const sanStatus=c=>{const L=sanLogX(c).filter(x=>x.e==="corte"),u=L[L.length-1];if(u&&u.t==="f")return {fim:String(u.em||"").slice(0,10)||new Date().toISOString().slice(0,10),t:"Cortado na Sandel"};if(u&&u.t==="i")return {t:"Cortando na Sandel"};
+  return {t:sanLogX(c).some(x=>x.e==="descanso"||x.e==="infesto")?"Descansando/enfestando na Sandel":"Na fila da Sandel"}};
+const sanPecas=c=>{const E=Object.values(c.enc||{}).reduce((a,b)=>a+(+b||0),0),R=Object.values(c.ret||{}).reduce((a,b)=>a+(+b||0),0);return (c.cores||[]).reduce((t,x)=>t+(+x.folhas||0)*E+(+x.fret||0)*R,0)};
+async function extSync(force){if(S.readonly||(!force&&Date.now()-EXT.t<120000))return;EXT.t=Date.now();
+  try{const [T,Sd]=await Promise.all([extCall(TEC_API,["tec_pin"],"dados").catch(()=>null),extCall(SAN_API,["san_pin","cor_pin"],"dados").catch(()=>null)]);
+    if(T){const rol=v=>(v.rolos||[]).length?v.rolos.length:Object.values(v.entregue||{}).reduce((a,b)=>a+(+b||0),0);
+      EXT.tec=[...(T.vendas||[]),...((T.inv&&T.inv.retiradas)||[])].filter(v=>ehThaty(v.cliente)&&rol(v)).map(v=>({cod:codCompraX(v),data:v.data,tipo:v.tipo,rolos:rol(v),kg:+(v.kgEntregue||v.kgPedido)||(v.rolos||[]).reduce((a,r)=>a+(+r.kg||0),0),precoKg:+v.precoKg||0,
+        cores:(v.rolos||[]).length?v.rolos.reduce((o,r)=>(o[r.cor]=(o[r.cor]||0)+1,o),{}):(v.entregue||{})}))}
+    if(Sd){const ids=(Sd.clientes||[]).filter(c=>ehThaty(c.nome)).map(c=>c.id);EXT.san=(Sd.cortes||[]).filter(c=>ids.includes(c.cli)).map(c=>({id:c.id,cod:c.cod,compra:c.compra||"",preco:+c.preco||0,pecas:sanPecas(c),st:sanStatus(c)}))}
+    try{localStorage.setItem("pt_ext",JSON.stringify({tec:EXT.tec,san:EXT.san}))}catch(e){}
+    extAplica();if(!$("#modal-root").innerHTML)render()}catch(e){}}
+/* quando a Sandel termina o corte, a entrega do corte entra sozinha na OP ligada à compra */
+function extAplica(){if(S.readonly||!EXT.san)return;S.ops.forEach(op=>{if(!op.compra)return;const L=EXT.san.filter(c=>c.compra===op.compra);if(!L.length)return;
+  let mud=false;const o=clone(op);o.corte=o.corte||{};o.corte.entregas=o.corte.entregas||[];
+  if(!o.corte.local||!/sandel/i.test(o.corte.local)){o.corte.local="SANDEL";mud=true}
+  L.forEach(c=>{if(c.preco&&pn(o.corte.custoUn)!==c.preco){o.corte.custoUn=c.preco;mud=true}
+    if(c.st.fim&&c.pecas&&!o.corte.entregas.some(e=>e.id==="sandel-"+c.id)){o.corte.entregas.push({id:"sandel-"+c.id,data:c.st.fim,qtd:c.pecas,obs:"Corte "+c.cod+" da Sandel"});mud=true}});
+  if(mud)saveOp(o)})}
+function extTecido(op){if(S.readonly)return "";const usados=S.ops.filter(o=>o.id!==op.id&&o.compra).map(o=>o.compra);
+  if(op.compra){const v=(EXT.tec||[]).find(x=>x.cod===op.compra);return `<div class="small muted">Compra <b>${esc(op.compra)}</b> do app Tecido${v?` · ${fmt(v.rolos)} rolos · ${Object.entries(v.cores||{}).map(([c,n])=>esc(c)+" "+n).join(" · ")}`:""} <button class="btn sm ghost" onclick="extDesliga('${op.id}')">trocar</button></div>`}
+  if(!EXT.tec)return `<div><button class="btn sm" onclick="extSync(true)">Buscar compras no app Tecido</button></div>`;
+  const L=EXT.tec.filter(v=>!usados.includes(v.cod));if(!L.length)return `<div class="small muted">Nenhuma compra da Thaty livre no app Tecido.</div>`;
+  return `<div class="small muted" style="margin-top:6px">Puxar do app Tecido:</div>`+L.slice(0,6).map(v=>`<button class="btn sm" style="margin:4px 4px 0 0" onclick="extLiga('${op.id}','${esc(v.cod)}')">${esc(v.cod)} · ${fdate(v.data)} · ${fmt(v.rolos)} rolos${v.kg?` · ${fmt(v.kg,1)} kg`:""}</button>`).join("")}
+function extLiga(id,cod){const op=opById(id),v=(EXT.tec||[]).find(x=>x.cod===cod);if(!op||!v)return;const o=clone(op);o.compra=cod;if(v.kg){o.kg=r2(v.kg);o.precoKg=v.precoKg}o.rolos=v.rolos;saveOp(o);extAplica();toast("Tecido ligado à compra "+cod)}
+function extDesliga(id){const op=opById(id);if(!op)return;const o=clone(op);delete o.compra;saveOp(o)}
+function extCorte(op){if(!op.compra||!EXT.san)return "";const L=EXT.san.filter(c=>c.compra===op.compra);
+  if(!L.length)return `<div class="small muted">Sandel: ainda não entrou na fila. Ela entra quando o tecido é separado no app Tecido.</div>`;
+  return L.map(c=>`<div class="small"><b>${esc(c.cod)}</b> · ${esc(c.st.t)}${c.pecas?` · ${fmt(c.pecas)} pç`:""}</div>`).join("")}
 function viewOp(id){
   const op = opById(id); if (!op) return `<div class="empty">Pedido não encontrado. <button class="btn" data-back>Voltar</button></div>`;
   const k = calc(op); const c = op.corte || {}; const f = finOp(op.id, S.F); const fl = fluxo(op, k);
@@ -634,9 +672,11 @@ function viewOp(id){
       <div>${op.retalho ? "Feito com retalho (sem custo de tecido)" : pn(op.kg) ? `<b>${fmt(pn(op.kg),2)} kg</b> × ${brl(pn(op.precoKg))} = <b>${brl(k.custoTecido)}</b>` : `<span class="muted">Ainda não lançado.</span>`}</div>
       ${tn.consumo ? `<div class="small muted">Cálculo: precisa de ${fmt(tn.kg,1)} kg${tn.rolos?` · ${tn.rolos} rolos`:""}${pn(op.rolos)?` · comprou ${fmt(pn(op.rolos))} rolos`:""}</div>` : ""}
       ${ed && !pn(op.kg) && !op.retalho ? `<div><button class="btn sm pri" id="editop2">Lançar tecido</button></div>` : ""}
+      ${op.retalho ? "" : extTecido(op)}
     </div></div>
 
     <div class="step ${cls(1)}"><i>${num(1)}</i><div><div class="row between"><h2>Corte</h2>${ed?`<button class="btn sm ghost" id="editcorte">${esc(c.local||"Cortador")} · ${brl(k.corteUn)}/pç ✎</button>`:`<span class="small muted">${esc(c.local||"")}</span>`}</div>
+      ${extCorte(op)}
       <div class="row between small"><span><b>${fmt(k.cortado)}</b> de ${fmt(q)} cortadas</span>${k.aCortar?`<span class="muted">faltam ${fmt(k.aCortar)}</span>`:""}</div>${bar(k.cortado,q)}
       ${ed && k.aCortar ? `<div><button class="btn sm pri" data-add="ce|">+ Chegou do corte</button></div>` : ""}
       <details class="mini"><summary>Entregas do corte (${(c.entregas||[]).length})</summary>${hist(c.entregas,"ce","")}${ed && !k.aCortar ? `<button class="btn sm" data-add="ce|">+ Entrega</button>` : ""}</details>
@@ -998,7 +1038,7 @@ async function carregar(){
     const g = (j.data.config || []).find(x => x.id === "geral"); S.cfg = {...DEF_CFG, ...(g || {})}; delete S.cfg.id;
     if (!S.readonly && Number(S.cfg.assessoria) === 1 && !S.cfg.mig12) { S.cfg.assessoria = 1.2; S.cfg.mig12 = 1; write("config/geral", {...S.cfg}); }
     S.rev = j.rev; S.erroCarga = false; setSync("Sincronizado");
-    salvarCache(); syncTodos();
+    salvarCache(); syncTodos(); extAplica(); extSync();
   } catch(e){ S.erroCarga = true; setSync("Sem conexão"); }
   if (!$("#modal-root").innerHTML) render(); else S.pending = true;
 }
