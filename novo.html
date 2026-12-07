@@ -1373,8 +1373,9 @@ function syncPagTecido(){
         const cobT = S.lanc.filter(l => l.tipo === "cobranca" && opsRef.includes(l.opId) && secaoDe(l) === "Tecido");
         const falta = Math.max(0, sum(cobT, l => pn(l.valor) - (F0.map[l.id]?.pago || 0)));
         const rec = Math.round(Math.min(pn(v.recebido), falta) * 100) / 100; // pago no app Tecido conta, mas só o que o Pix daqui ainda não cobriu
-        if (rec > 0.005 && (!ex || Math.abs(pn(ex.valor) - rec) > 0.005))
-          write("lanc/" + id, {tipo:"recebimento", opId:"", data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
+        const opP = opsRef.length === 1 ? opsRef[0] : "";
+        if (rec > 0.005 && (!ex || Math.abs(pn(ex.valor) - rec) > 0.005 || (ex.opId || "") !== opP))
+          write("lanc/" + id, {tipo:"recebimento", opId: opP, data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
         else if (rec <= 0.005 && ex) write("lanc/" + id, null);
       });
       await sanThaty(compras).catch(() => {});
@@ -1834,7 +1835,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 108;
+const APP_V = 109;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
