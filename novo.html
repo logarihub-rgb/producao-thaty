@@ -291,6 +291,7 @@ details.card[open] .sumrow .gold:last-child{opacity:.6}
 details.ent>summary{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border:1px solid #c9a35a;border-radius:14px;background:rgba(201,163,90,.10);color:var(--text,#eee);font-size:15px;font-weight:600;margin-top:6px}
 details.ent>summary::before{content:none}details.ent>summary::-webkit-details-marker{display:none}
 details.ent>summary .entv{color:#c9a35a;font-size:13px}details.ent>summary .entv::after{content:"ver ▾"}details.ent[open]>summary .entv::after{content:"fechar ▴"}
+.svrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}.svrow:first-of-type{border-top:0}.svedit{color:var(--muted);font-size:15px;padding:0 2px}
 .paylbl{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#c9a35a;margin:4px 0 -2px}
 .flow.pay .fs.done i{background:var(--ok);border-color:var(--ok);color:#14120e}.flow.pay .fs.done:not(:last-child)::after{background:var(--ok)}.flow.pay .fs.now i{border-color:var(--ok);color:var(--ok);background:#1d2318}.flow.pay .fs.now b{color:var(--ok)}.flow.pay .fs.now small{color:var(--ok);font-weight:600}
 .btn.big-cta2{width:100%;padding:14px;border:1.5px solid #c9a35a;background:rgba(201,163,90,.12);color:#e9cf98;font-weight:700;font-size:15px;border-radius:12px}
@@ -958,6 +959,7 @@ function viewInicio(){
       ${!S.readonly ? `<button class="btn big-cta2" data-novo="recebimento">📎 Enviar comprovante de pagamento</button>` : ""}
     </div>
     ${notifBox()}
+    ${adm() && !S.readonly ? (() => { const rs = S.lanc.filter(l => l.tipo === "recebimento").sort((x,y) => (y.data||"").localeCompare(x.data||"")); return rs.length ? `<details class="card"><summary class="sumrow"><span class="small">Pagamentos recebidos (${rs.length}) · editar ou excluir</span><span class="small gold">ver ▾</span></summary>${rs.map(lancRow).join("")}</details>` : ""; })() : ""}
     ${extratoHtml(S.lanc) || `<div class="empty">Nada lançado ainda.</div>`}`;
   }
   return `<div class="welcome">Olá, <b>${nome}</b></div>
@@ -1180,6 +1182,13 @@ function viewOp(id){
       ${Object.keys(porCorCostura(op)).length ? corHtml(op) : ""}
     </div></div>
 
+    ${(() => { const sv = S.lanc.filter(l => l.tipo === "despesa" && l.opId === op.id).sort((x,y) => (x.data||"").localeCompare(y.data||"")); const tot = sum(sv, l => pn(l.valor)), ab = sum(sv, l => pn(l.valor) - (S.F.map[l.id]?.pago || 0));
+      return `<div class="step ${sv.length ? (ab > 0.005 ? "now" : "done") : ""}"><i>$</i><div><h2>Serviços e insumos</h2>
+      <div class="small muted" style="margin-bottom:6px">Etiqueta, elástico, bojo, frete, motoboy e outros gastos deste pedido.</div>
+      ${sv.length ? sv.map(l => { const f = pn(l.valor) - (S.F.map[l.id]?.pago || 0); return `<div class="svrow"${ed ? ` data-editl="${esc(l.id)}"` : ""}><div><b>${esc(l.cat || "Serviço")}</b><div class="small muted">${esc(l.desc || "")}${l.data ? ` · ${fdate(l.data)}` : ""}${pn(l.qtd) > 1 ? ` · ${fmt(pn(l.qtd))} × ${brl(pn(l.un))}` : ""}</div></div><div style="text-align:right"><b>${brl(pn(l.valor))}</b><div class="small ${f > 0.005 ? "muted" : ""}" style="${f > 0.005 ? "" : "color:var(--ok)"}">${f > 0.005 ? "a pagar" : "pago ✓"}</div></div>${ed ? `<span class="svedit">✎</span>` : ""}</div>`; }).join("") + `<div class="row between small" style="margin-top:6px"><span class="muted">Total de serviços</span><b>${brl(tot)}</b></div>` : `<div class="small muted">Nenhum serviço lançado neste pedido.</div>`}
+      ${ed ? `<div style="margin-top:8px"><button class="btn sm" data-serv="${esc(op.id)}">+ Serviço ou insumo</button></div>` : ""}
+    </div></div>`; })()}
+
     <div class="step ${cls(3)}"><i>${num(3)}</i><div><h2>Entregue à Thaty</h2>
       <div class="row between small"><span><b>${fmt(k.costurado)}</b> de ${fmt(q)} peças</span><span class="muted">a entrega da oficina já conta aqui</span></div>${bar(k.costurado,q)}
       ${ed ? `<div><button class="btn sm" id="fimop">${op.concluida?"Reabrir pedido":"Concluir pedido"}</button></div>` : ""}
@@ -1188,6 +1197,7 @@ function viewOp(id){
 
   <div class="card"><div class="row between"><h2>Conta deste pedido</h2>${ed?`<button class="btn sm" data-serv="${esc(op.id)}">+ Serviço</button>`:""}</div>
     ${contaHtml(S.lanc.filter(l => l.opId === op.id), op.id)}
+    ${adm() && !S.readonly ? (() => { const ls = S.lanc.filter(l => l.opId === op.id).sort((a,b) => (b.data||"").localeCompare(a.data||"")); return ls.length ? `<details class="mini" style="margin:8px 0"><summary>Lançamentos deste pedido (${ls.length}) · corrigir ▾</summary>${ls.map(lancRow).join("")}</details>` : ""; })() : ""}
     <div class="small muted">${adm() ? "Cobrança automática: tecido ao lançar, corte e costura a cada entrega, assessoria quando as peças são entregues." : "Toque em cada etapa para ver as contas."}</div>
   </div>
 
@@ -1230,8 +1240,8 @@ function extratoHtml(ls){
   let saldo = 0; const rows = ord.map(l => { const rec = l.tipo === "recebimento"; saldo += rec ? -pn(l.valor) : pn(l.valor); return {l, rec, saldo}; }).reverse();
   if (!rows.length) return "";
   const lim = S.extTodos ? rows : rows.slice(0, 25);
-  return `<div class="card"><h2>Extrato</h2><div class="small muted">Tudo o que aconteceu, do mais recente para o mais antigo.</div><div>
-    ${lim.map(({l,rec,saldo}) => `<div class="ext"><span class="d">${fdate(l.data).slice(0,5)}</span><span><b>${rec ? "Pagamento recebido ✓" : esc(l.cat || "Serviço")}</b> <span class="small muted">· ${opCode(opById(l.opId))}</span></span><span class="v ${rec || S.F.map[l.id]?.st === "pago" ? "pg" : "ab"}">${rec?"− ":""}${brl(pn(l.valor))}</span><span class="ds">${esc(l.desc||"")}</span>${rec ? "" : (() => { const m = S.F.map[l.id] || {}, st = m.st; return st === "pago" ? `<span class="sl tag pg">pago ✓</span>` : st === "parcial" ? `<span class="sl tag">a pagar ${brl(pn(l.valor) - (m.pago||0))}</span>` : `<span class="sl tag">a pagar</span>`; })()}${rec ? alocHtml(l.id) : ""}</div>`).join("")}
+  return `<div class="card"><h2>Extrato</h2><div class="small muted">Tudo o que aconteceu, do mais recente para o mais antigo.${adm() ? " Toque numa linha para corrigir." : ""}</div><div>
+    ${lim.map(({l,rec,saldo}) => `<div class="ext"${adm() && !S.readonly && !l.auto ? ` data-editl="${esc(l.id)}" style="cursor:pointer"` : ""}><span class="d">${fdate(l.data).slice(0,5)}</span><span><b>${rec ? "Pagamento recebido ✓" : esc(l.cat || "Serviço")}</b> <span class="small muted">· ${opCode(opById(l.opId))}</span></span><span class="v ${rec || S.F.map[l.id]?.st === "pago" ? "pg" : "ab"}">${rec?"− ":""}${brl(pn(l.valor))}</span><span class="ds">${esc(l.desc||"")}</span>${rec ? "" : (() => { const m = S.F.map[l.id] || {}, st = m.st; return st === "pago" ? `<span class="sl tag pg">pago ✓</span>` : st === "parcial" ? `<span class="sl tag">a pagar ${brl(pn(l.valor) - (m.pago||0))}</span>` : `<span class="sl tag">a pagar</span>`; })()}${rec ? alocHtml(l.id) : ""}</div>`).join("")}
   </div>${rows.length > lim.length ? `<button class="btn sm" id="extall">Ver todos (${rows.length})</button>` : ""}</div>`;
 }
 function viewFinanceiro(){
@@ -1319,17 +1329,50 @@ async function sanThaty(compras){
     ja.add(eid); saveOp(o); toast(`Corte ${c.cod||""} da Sandel lançado no ${opCode(op)} ✓`);
   });
 }
+// cor do app da Thaty → cor do app Tecido
+const corTec = c => ({off:"Marfim", "off white":"Marfim", offwhite:"Marfim"})[String(c||"").trim().toLowerCase()] || String(c||"").trim();
+const tecMapa = op => { const m = {}; (op.cores||[]).forEach(c => { if (pn(c.rolos) > 0){ const k = corTec(c.cor); m[k] = (m[k]||0) + pn(c.rolos); } }); return m; };
+const mesmoPed = (a, b) => { const ks = new Set([...Object.keys(a||{}), ...Object.keys(b||{})]); return [...ks].every(k => (pn((a||{})[k])) === (pn((b||{})[k]))); };
+// liga o pedido ao app Tecido: usa um pedido igual da Thaty que ainda não foi entregue nem ligado; se não tiver, cria lá
+async function tecPedido(opId){
+  const op = S.ops.find(o => o.id === opId); if (!op || op.tecPed || op.retalho || !adm()) return;
+  const mapa = tecMapa(op); if (!Object.keys(mapa).length) return;
+  const pin = localStorage.getItem("tec_pin") || S.pin;
+  const dados = async () => { const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:true, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? j.data : null; };
+  const usados = new Set(S.ops.map(o => o.tecPed).filter(Boolean));
+  const acha = d => (d.vendas||[]).filter(v => /tha/i.test(v.cliente||"") && !pn(v.kgEntregue) && v.aba && v.linha && !usados.has(`${v.aba}|${v.linha}`) && mesmoPed(v.pedido, mapa)).sort((a,b) => (b.data||"").localeCompare(a.data||""))[0];
+  let d = await dados(); if (!d) return; let v = acha(d);
+  if (!v){
+    await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"salvarPedido", p:{cliente:"Thaty", data: op.data || today(), cores: mapa, precoKg: pn(op.precoKg) || undefined}}), redirect:"follow"});
+    for (let i = 0; i < 4 && !v; i++){ await new Promise(r => setTimeout(r, 2500)); d = await dados(); if (d) v = acha(d); }
+  }
+  if (!v) return;
+  const o = S.ops.find(x => x.id === opId); if (!o || o.tecPed) return;
+  saveOp({...clone(o), tecPed: `${v.aba}|${v.linha}`}); toast(`${opCode(o)} ligado ao pedido do app Tecido ✓`);
+}
 function syncPagTecido(){
   if (!adm() || S._tecSync) return; S._tecSync = true;
   setTimeout(async () => {
     try {
       const compras = await tecCompras(true);
       if (S._tecCompras){ if (S.view === "inicio" && !S.opId) render(); }
-      const ligadas = new Set(S.ops.flatMap(o => (o.rolosTec||[]).map(r => r.k.split("|").slice(0,2).join("|"))));
-      compras.forEach(v => {
+      // pedidos ligados ao app Tecido: quando os kg forem entregues lá, o valor real entra aqui
+      const todas = await (async () => { try { const pin = localStorage.getItem("tec_pin") || S.pin; const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? (j.data.vendas||[]) : []; } catch(e){ return []; } })();
+      S.ops.filter(o => o.tecPed).forEach(o => { const v = todas.find(x => `${x.aba}|${x.linha}` === o.tecPed); if (!v) return;
+        const kg = Math.round(pn(v.kgEntregue) * 100) / 100, pk = pn(v.precoKg) || pn(o.precoKg);
+        if (kg > 0 && (Math.abs(pn(o.kg) - kg) > 0.005 || Math.abs(pn(o.precoKg) - pk) > 0.005)) saveOp({...clone(o), kg, precoKg: pk, retalho:false}); });
+      S.ops.filter(o => o.tecAuto && !o.tecPed && !o.retalho).forEach(o => tecPedido(o.id).catch(() => {}));
+      const ligadas = new Set(S.ops.flatMap(o => [...(o.rolosTec||[]).map(r => r.k.split("|").slice(0,2).join("|")), ...(o.tecPed ? [o.tecPed] : [])]));
+      [...compras, ...todas.filter(t => !compras.some(c => c.aba === t.aba && c.linha === t.linha))].forEach(v => {
         const ref = `${v.aba}|${v.linha}`; if (!ligadas.has(ref)) return;
         const id = "tecpag-" + ref.replace(/[^a-z0-9]/gi, "").toLowerCase();
-        const rec = Math.round(pn(v.recebido) * 100) / 100; const ex = S.lanc.find(l => l.id === id);
+        const ex = S.lanc.find(l => l.id === id);
+        // só conta o que o app Tecido recebeu e que ainda está em aberto aqui (se ela já pagou por Pix aqui, não duplica)
+        const opsRef = S.ops.filter(o => o.tecPed === ref || (o.rolosTec||[]).some(r => r.k.split("|").slice(0,2).join("|") === ref)).map(o => o.id);
+        const bak = S.lanc; S.lanc = bak.filter(l => l.id !== id); let F0; try { F0 = finance(); } finally { S.lanc = bak; }
+        const cobT = S.lanc.filter(l => l.tipo === "cobranca" && opsRef.includes(l.opId) && secaoDe(l) === "Tecido");
+        const falta = Math.max(0, sum(cobT, l => pn(l.valor) - (F0.map[l.id]?.pago || 0)));
+        const rec = Math.round(Math.min(pn(v.recebido), falta) * 100) / 100;
         if (rec > 0.005 && (!ex || Math.abs(pn(ex.valor) - rec) > 0.005))
           write("lanc/" + id, {tipo:"recebimento", opId:"", data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
         else if (rec <= 0.005 && ex) write("lanc/" + id, null);
@@ -1562,14 +1605,17 @@ function criarOpDireta(produtoId, cores, obsExtra, pend){
   const qtd = sum(cores, c => pn(c.qtd)); const p = produto(produtoId); const tn = tecidoNecessario(p, qtd);
   const num = Math.max(0, ...S.ops.map(o => o.num||0)) + 1; const id = "op" + uid();
   const obs = "Cores: " + cores.map(c => c.rolos ? `${c.cor} ${c.rolos} rolo${c.rolos>1?"s":""}` : `${c.cor} ${fmt(pn(c.qtd))}`).join(" · ") + (obsExtra ? " · " + obsExtra : "");
-  const tec = pend ? {kg:"", precoKg:"", rolos:""} : {kg: r2(tn.kg||0) || "", precoKg: tn.preco || "", rolos: tn.rolos || ""};
+  // tecido: não cobra pelo peso estimado; o pedido vai para o app Tecido e o valor entra quando os kg forem entregues lá
+  const tec = pend ? {kg:"", precoKg:"", rolos:""} : {kg:"", precoKg: tn.preco || "", rolos: sum(cores, c => pn(c.rolos)) || tn.rolos || "", tecAuto:true};
   saveOp({id, num, produtoId, data: today(), qtd, ...tec, sku:"", retalho:false, obs, cores, solicitado: !!pend, aceito: !pend, por: S.user,
     corte:{local:S.cfg.corteLocal, custoUn:S.cfg.corteUn, entregas:[], pagamentos:[]}, costuras:[], entregasCliente:[], concluida:false, criadoEm:new Date().toISOString()});
+  if (!pend) setTimeout(() => tecPedido(id).catch(() => {}), 800);
   return {id, num};
 }
 function aceitarOp(op){
   const p = produto(op.produtoId); const tn = tecidoNecessario(p, pn(op.qtd));
-  saveOp({...clone(op), aceito:true, aceitoEm:new Date().toISOString(), kg: pn(op.kg) || r2(tn.kg||0) || "", precoKg: pn(op.precoKg) || tn.preco || "", rolos: pn(op.rolos) || tn.rolos || ""});
+  saveOp({...clone(op), aceito:true, aceitoEm:new Date().toISOString(), kg: pn(op.kg) || "", precoKg: pn(op.precoKg) || tn.preco || "", rolos: pn(op.rolos) || sum(op.cores||[], c => pn(c.rolos)) || tn.rolos || "", tecAuto: !pn(op.kg)});
+  setTimeout(() => tecPedido(op.id).catch(() => {}), 800);
   toast(`Pedido ${opCode(op)} aceito ✓`);
 }
 function migrarPedidos(){
@@ -1646,7 +1692,7 @@ function bind(){
   document.querySelectorAll("[data-novo]").forEach(b => b.onclick = () => lancForm(b.dataset.novo, null, S.view === "producoes" ? S.opId : (!["todas","geral","aberto"].includes(S.fin.op) ? S.fin.op : "")));
   document.querySelectorAll("[data-pagar]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const [op, sec, v] = b.dataset.pagar.split("|"); lancForm("recebimento", null, op, {secao: sec, valor: +v}); });
   document.querySelectorAll("[data-serv]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); lancForm("despesa", null, b.dataset.serv); });
-  document.querySelectorAll("[data-editl]").forEach(b => b.onclick = () => { const l = S.lanc.find(x => x.id === b.dataset.editl); if (l) lancForm(l.tipo, l); });
+  document.querySelectorAll("[data-editl]").forEach(b => b.onclick = e => { if (e.target.closest("details,summary,a") && !e.target.closest("button[data-editl]")) return; const l = S.lanc.find(x => x.id === b.dataset.editl); if (l) lancForm(l.tipo, l); });
   const fo = $("#finop"); if (fo) fo.onchange = e => { S.fin.op = e.target.value; render(); };
   const ft = $("#fintp"); if (ft) ft.onchange = e => { S.fin.tipo = e.target.value; render(); };
 
@@ -1788,7 +1834,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 103;
+const APP_V = 106;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
