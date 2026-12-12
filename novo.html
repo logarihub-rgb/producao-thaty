@@ -518,10 +518,13 @@ function finance(){
   const aloc = {};
   const apply = (list, val, rid) => { for (const d of list){ if (val <= 0.0001) break; const f = pn(d.valor) - d.pago; if (f <= 0) continue; const x = Math.min(f, val); d.pago += x; val -= x; if (rid) (aloc[rid] ||= []).push({op: d.opId || "", sec: secaoDe(d), x}); } return val; };
   let sobra = 0, sobraSec = 0; const resto = [];
+  /* regra: tecido de pedido ligado ao app Tecido só é quitado pelo app Tecido (ou Pix marcado "Tecido"); Pix automático não abate */
+  const tecLig = id => { const o = S.ops.find(x => x.id === id); return !!(o && (o.tecPed || (o.rolosTec||[]).length)); };
+  const debAuto = deb.filter(d => !(secaoDe(d) === "Tecido" && tecLig(d.opId)));
   rec.filter(r => r.secao).forEach(r => { sobraSec += apply(deb.filter(d => (!r.opId || d.opId === r.opId) && secaoDe(d) === r.secao), pn(r.valor), r.id); });
-  rec.filter(r => !r.secao && r.opId).forEach(r => { resto.push({id: r.id, v: apply(deb.filter(d => d.opId === r.opId), pn(r.valor), r.id)}); });
+  rec.filter(r => !r.secao && r.opId).forEach(r => { resto.push({id: r.id, v: apply(debAuto.filter(d => d.opId === r.opId), pn(r.valor), r.id)}); });
   rec.filter(r => !r.secao && !r.opId).forEach(r => resto.push({id: r.id, v: pn(r.valor)}));
-  resto.forEach(o => { sobra += apply(deb, o.v, o.id); });
+  resto.forEach(o => { sobra += apply(debAuto, o.v, o.id); });
   const st = d => d.pago >= pn(d.valor) - 0.005 ? "pago" : d.pago > 0 ? "parcial" : "pendente";
   const map = {}; deb.forEach(d => map[d.id] = {pago:d.pago, st:st(d)});
   const totCob = sum(deb.filter(d=>d.tipo==="cobranca"), d=>pn(d.valor));
@@ -1835,7 +1838,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 109;
+const APP_V = 110;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
