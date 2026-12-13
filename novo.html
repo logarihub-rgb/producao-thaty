@@ -346,6 +346,10 @@ body::before{display:none}
 .lg-logo{display:block;width:84px;height:84px;border-radius:22px;margin:0 auto 12px;box-shadow:0 18px 40px -16px rgb(47 74 138/.55)}
 /*/LG2*/
 </style>
+<script>/* identifica este celular para a aba Segurança da Logari (13/12/2026) */
+function lgDev(){try{let d=localStorage.getItem('lg_dev');if(!d){d=((crypto.randomUUID&&crypto.randomUUID())||(Date.now().toString(36)+Math.random().toString(36).slice(2))).replace(/-/g,'').slice(0,24);localStorage.setItem('lg_dev',d)}return d}catch(e){return ''}}
+function lgAp(){const u=navigator.userAgent||'';return((/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?((u.match(/Android[^;]*;\s*([^;)]+)/)||[])[1]||'Android'):/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Outro')+(matchMedia('(display-mode: standalone)').matches?' · app':'')).slice(0,100)}
+</script>
 </head>
 <body>
 <header class="top"><div class="top-in">
@@ -441,7 +445,7 @@ function toast(msg){ const t = document.createElement("div"); t.className="toast
 /* ---------- servidor (Apps Script) ---------- */
 const store = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 async function api(action, body={}){
-  const r = await fetch(API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({action, pin:S.pin, ...body})});
+  const r = await fetch(API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({action, pin:S.pin, dev:lgDev(), ap:lgAp(), ...body})});
   const j = await r.json();
   if (!j.ok){ if (j.erro === "PIN inválido"){ sair(); } throw new Error(j.erro || "Erro no servidor"); }
   return j;
