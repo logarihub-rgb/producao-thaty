@@ -345,6 +345,14 @@ body::before{display:none}
 @media print{body::before,.lg-ok{display:none!important}}
 .lg-logo{display:block;width:84px;height:84px;border-radius:22px;margin:0 auto 12px;box-shadow:0 18px 40px -16px rgb(47 74 138/.55)}
 /*/LG2*/
+
+.lg-sbox{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;margin:2px 0 6px;min-height:44px}
+.lg-g{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;font-weight:600;margin:16px 4px 6px}
+.lg-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 6px;color:var(--ink);font:inherit;min-height:48px;cursor:pointer}
+.lg-row .lg-ic2{width:32px;text-align:center;font-size:18px;flex:none}.lg-row .lg-tx{flex:1;min-width:0}.lg-row .lg-tx b{display:block;font-size:15px;font-weight:600}.lg-row .lg-tx small{color:var(--muted);font-size:12.5px}.lg-row em{color:var(--muted);font-style:normal;font-size:18px}
+.lg-prec{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.lg-prec-i{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid var(--c);padding:8px 10px;margin:6px 0 0;color:var(--ink);font:inherit;cursor:pointer;min-height:44px}.lg-prec-i b{display:block;font-size:15px}.lg-prec-i small{color:var(--muted);font-size:13px}
+.lg-crumb{margin-bottom:-4px}.lg-crumb .btn{min-height:36px}
 </style>
 <script>/* identifica este celular para a aba Segurança da Logari (13/12/2026) */
 function lgDev(){try{let d=localStorage.getItem('lg_dev');if(!d){d=((crypto.randomUUID&&crypto.randomUUID())||(Date.now().toString(36)+Math.random().toString(36).slice(2))).replace(/-/g,'').slice(0,24);localStorage.setItem('lg_dev',d)}return d}catch(e){return ''}}
@@ -359,6 +367,7 @@ function lgAp(){const u=navigator.userAgent||'';return((/iPhone/.test(u)?'iPhone
     <button data-v="producoes">Pedidos</button>
     <button data-v="financeiro">Extrato</button>
     <button data-v="mais">Mais</button>
+    <button data-v="telas" hidden>Buscar</button>
   </nav>
   <button class="fab" id="fab" title="Lançar serviço" hidden aria-label="Lançar outro serviço ou reembolso"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 2h12a1 1 0 0 1 1 1v18l-3-2-2 2-2-2-2 2-2-2-3 2V3a1 1 0 0 1 1-1zm2 5v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg><span>Serviço</span></button>
   <button class="masb" id="masb" hidden aria-label="Assistente" title="Assistente"></button>
@@ -420,7 +429,7 @@ window.lgBtnSel=".btn.pri,.btn.tape";
 /*/LG2JS*/</script>
 <script>
 const DEF_CFG = {extra:2.9, assessoria:1.2, corteUn:0.4, corteLocal:"THÁSSIO", costuraUn:2.8, perda:0, modelagem:95};
-const VIEWS = ["inicio","producoes","financeiro","mais"];
+const VIEWS = ["inicio","producoes","financeiro","mais","telas","orcamento","config"];
 const COLS = ["insumos","produtos","ops","lanc","pedidos"];
 const API = window.PT_API || "";
 const S = {pin:"", user:"", ok:false, insumos:[], produtos:[], ops:[], lanc:[], pedidos:[], cfg:{...DEF_CFG}, loaded:{}, view:"inicio", opId:null, sub:"produtos", orc:{prod:"",qtd:""}, fin:{op:"todas"}, readonly:false};
@@ -676,6 +685,53 @@ function verAnexo(id, ct){
     <div class="row between"><a class="btn" href="${viewUrl(id)}" target="_blank" rel="noopener">Abrir no Drive</a><button class="btn pri" id="mok">Fechar</button></div>`, () => { $("#mok").onclick = closeModal; });
 }
 
+/* ===== Buscar (só no celular do Manuel): todas as telas e pedidos num lugar, busca sem rede ===== */
+let TQ = "";
+const semAc = s => String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const NOME_VIEW = {producoes:"Pedidos", inicio:"Pagamentos", mais:"Produtos", telas:"Buscar", financeiro:"Extrato", orcamento:"Orçamento", config:"Configurações"};
+const donoVe = () => S.ok && !!S.user && ehManuel();
+function abrirAssist(){ if (S.view !== "assist"){ S.prevView = S.view; S.prevOp = S.opId; } S.view = "assist"; S.opId = null; render(); window.scrollTo(0, document.body.scrollHeight); }
+function voltarAssist(){ const v = S.prevView && S.prevView !== "assist" ? S.prevView : "producoes"; go(v, v === "producoes" ? (S.prevOp || null) : null); }
+const crumbBuscar = () => `<div class="row lg-crumb"><button class="btn sm ghost" onclick="go('telas')">‹ Buscar</button></div>`;
+function aPagarOficinas(){ return sum(S.ops, o => { const k = calc(o); return k.corteAPagar + k.costuraAPagar; }); }
+function deveThaty(){ return sum(S.ops.filter(o => !pendente(o)), o => secsDe(o.id).tot) + secsDe("").tot; }
+function precisaItens(){
+  const L = [];
+  sortedOps().filter(pendente).forEach(o => L.push({c:"var(--bad)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: pedido novo da Thaty`, d:"Aceite para começar", go:`go('producoes','${o.id}')`}));
+  sortedOps().filter(o => !pendente(o) && !o.retalho && !pn(o.kg) && !o.concluida).forEach(o => L.push({c:"var(--warn)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: falta o tecido`, d:"Lançar o tecido comprado", go:`go('producoes','${o.id}')`}));
+  const of = aPagarOficinas(); if (of > 0.005) L.push({c:"var(--warn)", t:`Você paga cortador e oficinas: ${brl(of)}`, d:"Ver quem recebe quanto", go:`S.fin.op='todas';go('financeiro')`});
+  const dv = deveThaty(); if (dv > 0.005) L.push({c:"var(--ok)", t:`A Thaty deve ${brl(dv)}`, d:"Ver pagamentos e fechamento da semana", go:`go('inicio')`});
+  return L;
+}
+function precisaHTML(){ const L = precisaItens(); if (!L.length) return "";
+  return `<div class="lg-prec"><b>Precisa de você</b>${L.slice(0,4).map(a => `<button class="lg-prec-i" style="--c:${a.c}" onclick="${a.go}"><b>${esc(a.t)}</b><small>${esc(a.d)}</small></button>`).join("")}</div>`; }
+function TELAS(){ const np = S.ops.filter(pendente).length;
+  return [
+  ["Pedidos", [["📋","Pedidos em andamento","go('producoes')","pedido producao andamento corte costura aceitar",np?np+" novo"+(np>1?"s":""):""],
+    ["✓","Pedidos entregues","S.verEnt=1;go('producoes')","entregue concluido historico antigos"],
+    ["➕","Fazer novo pedido","pedidoForm()","novo pedido lancar producao criar"]]],
+  ["Pagamentos", [["💰","Quanto a Thaty deve","go('inicio')","falta pagar deve cobrar saldo aberto"],
+    ["📲","Fechamento da semana (WhatsApp)","go('inicio')","cobrar whatsapp semana fechamento mensagem"],
+    ["📈","Seu lucro com a Thaty","go('inicio')","lucro ganho tecido assessoria receber"],
+    ["🧾","Extrato completo","S.fin.op='todas';go('financeiro')","extrato historico lancamentos pagamentos recebidos"],
+    ["✂️","Você paga: cortador e oficinas","S.fin.op='todas';go('financeiro')","oficina oficinas cortador pagar costura corte"],
+    ["💵","Registrar pagamento da Thaty","lancForm('recebimento',null,'')","pix comprovante recebi pagamento"],
+    ["🛵","Lançar serviço ou reembolso","lancForm('despesa',null,'')","motoboy frete servico reembolso carreto modelagem"]]],
+  ["Produtos", [["👕","Produtos e custo por peça","go('mais')","produto modelo custo peca ficha"],
+    ["🧮","Orçamento de produção","go('orcamento')","orcamento simular custo quantidade"],
+    ["⚙️","Configurações (valores padrão)","go('config')","configuracao assessoria valor corte costura padrao cortador"],
+    ["🔗","Link do app da Thaty","go('mais')","link instalar thaty app"]]],
+  ["App", [["🤖","Vértice (perguntar)","abrirAssist()","assistente perguntar voz robo"],
+    ["⎋","Trocar usuário","confirmar('Trocar usuário?','Você vai sair e precisará entrar de novo com o PIN.','Sair',sair)","sair trocar usuario"]]]]; }
+const telaRow = (ic, t, go_, sub, bd) => `<button class="lg-row" onclick="${go_}"><span class="lg-ic2" aria-hidden="true">${ic}</span><span class="lg-tx"><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span>${bd ? `<span class="chip s1">${esc(bd)}</span>` : ""}<em aria-hidden="true">›</em></button>`;
+function telasHTML(q){ const w = semAc(q).split(/\s+/).filter(Boolean); let n = 0;
+  let h = TELAS().map(([g, l]) => { const f = l.filter(t => !w.length || w.every(p => semAc(t[1]+" "+g+" "+t[3]).includes(p))); n += f.length; if (!f.length) return "";
+    return `<h3 class="lg-g">${g}</h3>` + f.map(([ic,t,go_,,bd]) => telaRow(ic, esc(t), `TQ='';${go_}`, "", bd)).join(""); }).join("");
+  if (w.length){ const ops = sortedOps().filter(o => { const k = calc(o); const txt = [opCode(o), "pedido", produto(o.produtoId)?.nome, o.obs, k.stLabel, pendente(o) ? "novo aceitar" : "", o.corte?.local, ...(o.costuras||[]).map(t => t.local)].join(" "); return w.every(p => semAc(txt).includes(p)); });
+    if (ops.length){ n += ops.length; h = `<h3 class="lg-g">Pedidos encontrados · ${ops.length}</h3>` + ops.slice(0,20).map(o => { const k = calc(o); return telaRow("🧵", esc(opCode(o)+" · "+(produto(o.produtoId)?.nome || "")), `TQ='';go('producoes','${o.id}')`, esc((pendente(o) ? "pedido novo · aceitar" : k.stLabel) + " · " + fmt(k.pedido) + " peças" + ((o.costuras||[]).length ? " · " + [...new Set(o.costuras.map(t => t.local).filter(Boolean))].join(", ") : ""))); }).join("") + h; } }
+  return n ? h : `<p class="muted" style="padding:14px 4px">Nada com “${esc(q)}”. Tente outra palavra ou pergunte ao Vértice.</p>`; }
+function viewTelas(){ return `<h1>Buscar</h1><input id="tq" class="lg-sbox" type="search" enterkeyhint="search" placeholder="Buscar: P2, oficina, extrato, lucro…" aria-label="Buscar telas e pedidos" value="${esc(TQ)}" oninput="TQ=this.value;document.getElementById('tqres').innerHTML=telasHTML(TQ)" autocomplete="off"><div id="tqres">${telasHTML(TQ)}</div>`; }
+
 /* ---------- navegação ---------- */
 function go(v, opId=null){ S.view = v; S.opId = opId; if (location.hash !== "#"+v) history.replaceState(null,"","#"+v); render(); window.scrollTo(0,0); }
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); });
@@ -683,20 +739,26 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 
 /* ---------- render ---------- */
 function render(){
-  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === S.view ? "page" : "false"));
+  const bt = document.querySelector('#tabs [data-v="telas"]'); if (bt) bt.hidden = !donoVe();
+  const abaDe = v => ({financeiro:"telas", orcamento:"telas", config:"telas"})[v] || v;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === abaDe(S.view) ? "page" : "false"));
   const m = $("#main");
   $("#fab").hidden = !S.ok || S.readonly; $("#tabs").style.visibility = S.ok ? "" : "hidden";
-  const mb = $("#masb"); if (mb){ mb.hidden = !S.ok; if (!mb.innerHTML) mb.innerHTML = mascote(); mb.onclick = () => { S.view = "assist"; S.opId = null; render(); window.scrollTo(0, document.body.scrollHeight); }; }
+  const mb = $("#masb"); if (mb){ mb.hidden = !S.ok; if (!mb.innerHTML) mb.innerHTML = mascote(); mb.onclick = abrirAssist; }
   if (!S.ok){ m.innerHTML = viewLogin(); bindLogin(); return; }
   if (S.erroCarga && !COLS.every(c => S.loaded[c])){ m.innerHTML = `<div class="empty">Não foi possível carregar os dados. Verifique a internet. <button class="btn" id="retry">Tentar de novo</button></div>`; $("#retry").onclick = carregar; return; }
   if (!COLS.every(c => S.loaded[c])){ m.innerHTML = `<div class="empty">Carregando dados da produção…</div>`; return; }
   S.F = finance();
   const ro = S.readonly ? `<div class="note">Você está vendo em modo leitura: sua conta não tem permissão para editar.</div>` : "";
-  if (S.view === "financeiro" && S.user) S.view = "inicio";
-  const html = S.view === "assist" ? viewAssist() : S.view === "inicio" ? viewInicio() : S.view === "financeiro" ? viewFinanceiro()
+  if (["telas","orcamento","config"].includes(S.view) && !donoVe()) S.view = "producoes";
+  if (S.view === "financeiro" && S.user && !ehManuel()) S.view = "inicio";
+  const foc = document.activeElement && document.activeElement.id === "tq";
+  const html = S.view === "assist" ? viewAssist() : S.view === "inicio" ? viewInicio() : S.view === "financeiro" ? crumbBuscar() + viewFinanceiro()
+    : S.view === "telas" ? viewTelas() : S.view === "orcamento" ? crumbBuscar() + viewOrcamento() : S.view === "config" ? crumbBuscar() + viewCadastros().replace("<h2>Configurações</h2>", "<h1>Configurações</h1>")
     : S.view === "mais" ? viewMais()
     : (S.opId ? viewOp(S.opId) : viewProducoes());
   m.innerHTML = ro + html;
+  if (foc){ const i = $("#tq"); if (i){ i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch(e){} } }
   bind();
 }
 
@@ -1008,11 +1070,12 @@ function viewProducoes(){
   const ab = all.filter(pend), fe = all.filter(x => !pend(x));
   migrarPedidos();
   const ger = secsDe("");
+  const verEnt = S.verEnt; S.verEnt = 0;
   return `<div class="row between"><h1>Pedidos</h1></div>
-  ${pedidosHtml()}
+  ${adm() ? precisaHTML() : ""}${pedidosHtml()}
   ${ab.length ? `<div class="oplist">${ab.map(x=>opCard(x.o)).join("")}</div>` : `<div class="empty">Nenhum pedido em andamento.</div>`}
   ${ger.tot > 0.005 ? `<div class="oplist">${pagBloco(ger)}</div>` : ""}
-  ${fe.length ? `<details class="mini ent"><summary><span>✓ Pedidos entregues (${fe.length})</span><span class="entv"></span></summary><div class="oplist" style="margin-top:10px">${fe.map(x=>opCard(x.o)).join("")}</div></details>` : ""}`;
+  ${fe.length ? `<details class="mini ent"${verEnt ? " open" : ""}><summary><span>✓ Pedidos entregues (${fe.length})</span><span class="entv"></span></summary><div class="oplist" style="margin-top:10px">${fe.map(x=>opCard(x.o)).join("")}</div></details>` : ""}`;
 }
 function oficinasResumo(all){
   const map = {};
@@ -1516,7 +1579,8 @@ function chLoad(){ if (CH) return; try { CH = JSON.parse(localStorage.getItem("p
 function chSave(){ try { localStorage.setItem("pt_chat_" + (S.user||""), JSON.stringify(CH.slice(-40))); } catch(e){} }
 const sugAssist = () => ["Pedidos em andamento", "Quanto falta pagar?", "Peças por cor", "Último pagamento", "Custo por peça", "Chave Pix", "Limpar conversa"];
 function viewAssist(){ chLoad();
-  let h = `<button class="btn sm ghost" onclick="S.view='producoes';render()">‹ Voltar</button><div class="chat">`;
+  const pv = S.prevView && S.prevView !== "assist" ? S.prevView : "producoes";
+  let h = `<button class="btn sm ghost" onclick="voltarAssist()">‹ ${esc(pv === "producoes" && S.prevOp ? opCode(opById(S.prevOp)) : (NOME_VIEW[pv] || "Voltar"))}</button><div class="chat">`;
   if (!CH.length) h += `<div class="bav">${mascote()}<div class="msg bot"><h4>Oi! Sou o assistente da produção</h4>Pergunte do seu jeito, por exemplo:<br>• <b>como está a P4</b><br>• <b>quanto falta pagar</b><br>• <b>peças por cor</b><br>• <b>custo por peça da regata</b><br><br>Toque no microfone 🎤 para falar.</div></div>`;
   h += CH.map(m => m.eu ? `<div class="msg eu">${esc(m.t)}</div>` : `<div class="bav">${mascote()}<div class="msg bot">${m.h}</div></div>`).join("") + "</div>";
   h += `<div class="cbar"><div class="sg">${sugAssist().map(t => `<button type="button" onclick="pergAssist('${t}')">${t}</button>`).join("")}</div><form onsubmit="event.preventDefault();const i=document.getElementById('cq');const v=i.value;i.value='';pergAssist(v)"><button type="button" class="mic${OUVINDO?" on":""}" onclick="falar()" aria-label="Falar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="cq" placeholder="Pergunte ou toque no 🎤" autocomplete="off" enterkeyhint="send"><button>Enviar</button></form></div>`;
@@ -1589,6 +1653,7 @@ function msgCobranca(){
 }
 function viewCadastros(){
   if (!ehManuel() || S.sub === "insumos") S.sub = "produtos";
+  if (S.view === "config" && ehManuel()) S.sub = "config";
   const sub = S.sub; const ed = !S.readonly && ehManuel();
   let body = "";
   if (sub === "insumos"){
@@ -1614,6 +1679,7 @@ function viewCadastros(){
     <div class="small muted">O custo fixo por peça substitui o “+2,90” da planilha antiga no custo real.</div></div>`;
   }
   if (!ehManuel()) return viewProdutosThaty();
+  if (S.view === "config") return body;
   return `<h1>Cadastros</h1><div class="subtabs" id="subtabs">${[["produtos","Produtos"],["config","Configurações"]].map(([v,t])=>`<button data-s="${v}" aria-pressed="${sub===v}">${t}</button>`).join("")}</div>${body}`;
 }
 
