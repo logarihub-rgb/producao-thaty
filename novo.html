@@ -432,10 +432,11 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const brl = n => (isFinite(n) ? n : 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const fmt = (n,d=0) => (isFinite(n) ? n : 0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
-const pn = v => { if (typeof v === "number") return v; let s = String(v ?? "").trim().replace(/[R$\s]/g,""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g,"").replace(",","."); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const pn = v => { if (typeof v === "number") return v; let s = String(v ?? "").trim().replace(/[R$\s]/g,""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g,"").replace(",","."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,""); const n = parseFloat(s); return isFinite(n) ? n : 0; };
 const r2 = n => Math.round(n*100)/100;
 const sum = (a,f) => (a||[]).reduce((t,x) => t + (f ? f(x) : x), 0);
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const today = () => ymd(new Date());
 const fdate = iso => iso ? iso.split("-").reverse().join("/") : "—";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -473,18 +474,24 @@ function avisoOp(old, nw){
   return ms.length ? {titulo: `🧵 ${code} · ${nome}`, corpo: ms.join(" · ")} : null;
 }
 function write(path, data){
+  // só grava depois do primeiro carregamento com sucesso (evita gravar em cima de dados velhos do cache)
+  if (!S.fresh){ toast("Carregando, tente de novo"); const p0 = Promise.reject(new Error("Carregando, tente de novo")); p0.catch(() => {}); return p0; }
   const [col, id] = path.split("/");
   // aplica na tela na hora
   const key = col === "config" ? null : col;
   let aviso = null;
   if (col === "ops" && data && adm()) { try { aviso = avisoOp(S.ops.find(x => x.id === id), {id, ...data}); } catch(e){} }
-  if (key){ const arr = S[key]; const i = arr.findIndex(x => x.id === id); if (data === null){ if (i >= 0) arr.splice(i,1); } else { const o = {id, ...clone(data)}; if (i >= 0) arr[i] = o; else arr.push(o); } }
+  if (key){ const arr = S[key]; const i = arr.findIndex(x => x.id === id);
+    // troca/apaga TODAS as linhas com esse id (se houver repetida, não soma duas vezes)
+    if (data === null){ for (let j = arr.length - 1; j >= 0; j--) if (arr[j].id === id) arr.splice(j,1); }
+    else { const o = {id, ...clone(data)}; if (i >= 0){ arr[i] = o; for (let j = arr.length - 1; j > i; j--) if (arr[j].id === id) arr.splice(j,1); } else arr.push(o); } }
   else if (data) S.cfg = {...DEF_CFG, ...data};
   pendentes++; setSync("Salvando…"); render(); salvarCache();
-  const run = () => api("put", aviso ? {col, id, data, aviso} : {col, id, data}).then(j => { S.rev = j.rev; }).catch(e => { toast("Não foi possível salvar: " + e.message); carregar(); })
+  const run = () => api("put", aviso ? {col, id, data, aviso} : {col, id, data}).then(j => { S.rev = j.rev; }).catch(e => { toast("Não foi possível salvar: " + e.message); carregar(); throw e; })
     .finally(() => { pendentes--; if (!pendentes) setSync("Sincronizado"); });
-  queues[path] = (queues[path] || Promise.resolve()).then(run);
-  return queues[path];
+  const p = (queues[path] || Promise.resolve()).then(run);
+  queues[path] = p.catch(() => {}); // a fila segue mesmo se uma gravação falhar
+  return p;
 }
 function normalizeOp(op){
   const fix = l => (l||[]).forEach((e,i) => { if (!e.id) e.id = "x" + i; });
@@ -617,6 +624,7 @@ function form({title, fields, onSave, saveLabel="Salvar", extra="", live}){
     let busy = false;
     const save = async () => {
       if (busy) return;
+      if (!S.fresh){ toast("Carregando, tente de novo"); return; }
       const vals = readVals(fields);
       busy = true; $("#msave").disabled = true; $("#msave").textContent = "Salvando…";
       let err; try { err = await onSave(vals); } catch(e){ err = "Não foi possível salvar."; }
@@ -1128,6 +1136,7 @@ function syncCobrancas(op){
   S.lanc.filter(l => l.auto && l.opId === op.id && !ids.has(l.id)).forEach(l => write("lanc/"+l.id, null));
 }
 function syncTodos(){
+  if (!adm() || !S.user) return; // cobranças automáticas só no celular do Manuel (evita os dois gravarem a mesma)
   S.ops.forEach(op => {
     const antes = JSON.stringify(op); const o = normalizeOp(clone(op));
     if (JSON.stringify(o) !== antes) saveOp(o); else syncCobrancas(op);
@@ -1344,7 +1353,7 @@ const mesmoPed = (a, b) => { const ks = new Set([...Object.keys(a||{}), ...Objec
 async function tecPedido(opId){
   const op = S.ops.find(o => o.id === opId); if (!op || op.tecPed || op.retalho || !adm()) return;
   const mapa = tecMapa(op); if (!Object.keys(mapa).length) return;
-  const pin = localStorage.getItem("tec_pin") || S.pin;
+  const pin = localStorage.getItem("tec_pin"); if (!pin) return; // sem a senha do app Tecido: não manda a senha da Produção
   const dados = async () => { const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:true, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? j.data : null; };
   const usados = new Set(S.ops.map(o => o.tecPed).filter(Boolean));
   const acha = d => (d.vendas||[]).filter(v => /tha/i.test(v.cliente||"") && !pn(v.kgEntregue) && v.aba && v.linha && !usados.has(`${v.aba}|${v.linha}`) && mesmoPed(v.pedido, mapa)).sort((a,b) => (b.data||"").localeCompare(a.data||""))[0];
@@ -1358,13 +1367,13 @@ async function tecPedido(opId){
   saveOp({...clone(o), tecPed: `${v.aba}|${v.linha}`}); toast(`${opCode(o)} ligado ao pedido do app Tecido ✓`);
 }
 function syncPagTecido(){
-  if (!adm() || S._tecSync) return; S._tecSync = true;
+  if (!adm() || !S.fresh || S._tecSync) return; S._tecSync = true;
   setTimeout(async () => {
     try {
       const compras = await tecCompras(true);
       if (S._tecCompras){ if (S.view === "inicio" && !S.opId) render(); }
       // pedidos ligados ao app Tecido: quando os kg forem entregues lá, o valor real entra aqui
-      const todas = await (async () => { try { const pin = localStorage.getItem("tec_pin") || S.pin; const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? (j.data.vendas||[]) : []; } catch(e){ return []; } })();
+      const todas = await (async () => { try { const pin = localStorage.getItem("tec_pin"); if (!pin) return []; const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? (j.data.vendas||[]) : []; } catch(e){ return []; } })();
       S.ops.filter(o => o.tecPed).forEach(o => { const v = todas.find(x => `${x.aba}|${x.linha}` === o.tecPed); if (!v) return;
         const kg = Math.round(pn(v.kgEntregue) * 100) / 100, pk = pn(v.precoKg) || pn(o.precoKg);
         if (kg > 0 && (Math.abs(pn(o.kg) - kg) > 0.005 || Math.abs(pn(o.precoKg) - pk) > 0.005)) saveOp({...clone(o), kg, precoKg: pk, retalho:false}); });
@@ -1413,7 +1422,7 @@ async function rolosTecForm(op){
     $("#rtok").onclick = () => {
       const rolosTec = []; let kg = 0, preco = 0;
       compras.forEach(v => (v.rolos||[]).forEach((r,i) => { const k = key(v,i); if (sel.has(k)){ rolosTec.push({k, cor:r.cor, kg:pn(r.kg), precoKg:pn(v.precoKg), compra:v.data}); kg += pn(r.kg); preco = pn(v.precoKg); } }));
-      const novo = {...clone(op), rolosTec};
+      const novo = {...clone(opById(op.id) || op), rolosTec};
       if (rolosTec.length){ novo.kg = r2(kg); novo.rolos = rolosTec.length; novo.precoKg = preco; novo.retalho = false; }
       closeModal(); saveOp(novo); toast(rolosTec.length ? `${rolosTec.length} rolos (${fmt(kg,2)} kg) ligados ao ${opCode(op)} ✓` : "Rolos removidos.");
     };
@@ -1441,6 +1450,7 @@ function lancForm(tipo, l, opIdDefault, extra0 = {}){
       : [{name:"valor",label:"Valor (R$)",type:"num",value:l?.valor ?? extra0.valor ?? "", full: tipo==="recebimento"}]),
     {name:"desc",label:tipo==="recebimento"?"Observação (ex.: PIX)":"Descrição",full:true,value:l?.desc||"",ph:tipo==="despesa"?"Ex.: motoboy corte → oficina Ronald":""},
   ];
+  const idLanc = l?.id || "l" + uid(); let arqUp = null, anexoUp = null; // id criado uma vez: tocar de novo não duplica o pagamento
   fields.push({name:"arquivo",label:l?.anexo?"Trocar comprovante (opcional)":tipo==="despesa"?"Comprovante (print da corrida, nota, risco)":"Comprovante (opcional)",type:"file",hint:"Foto ou PDF, até 15 MB."});
   form({title:(novo?"Novo ":"Editar ")+titles[tipo], fields,
     live: tipo === "recebimento" ? v => prevAloc(v, l) : tipo === "despesa" ? v => `<div class="calcbox"><span>${fmt(v.qtd||0)} × ${brl(v.un||0)}</span><b style="font-size:20px">Total ${brl((v.qtd||0)*(v.un||0))}</b></div>` : null,
@@ -1450,11 +1460,12 @@ function lancForm(tipo, l, opIdDefault, extra0 = {}){
       if (tipo === "despesa"){ if (!v.qtd) v.qtd = 1; v.valor = v.qtd * v.un; }
       if (!v.valor) return "Informe o valor.";
       let anexo = l?.anexo || null;
-      if (v.arquivo){ try { anexo = await uploadFile(v.arquivo); } catch(e){ return String(e); } }
-      const rec = {...(l?clone(l):{}), por: l?.por || S.user, id: l?.id || "l" + uid(), tipo, opId: v.opId, data: v.data, valor: r2(v.valor), desc: v.desc, anexo, criadoEm: l?.criadoEm || new Date().toISOString()};
+      if (v.arquivo){ if (v.arquivo === arqUp) anexo = anexoUp; else { try { anexo = await uploadFile(v.arquivo); arqUp = v.arquivo; anexoUp = anexo; } catch(e){ return String(e); } } }
+      const rec = {...(l?clone(l):{}), por: l?.por || S.user, id: idLanc, tipo, opId: v.opId, data: v.data, valor: r2(v.valor), desc: v.desc, anexo, criadoEm: l?.criadoEm || new Date().toISOString()};
       if (tipo !== "recebimento") rec.cat = v.cat; else rec.secao = v.secao;
       if (tipo === "despesa"){ rec.qtd = v.qtd; rec.un = r2(v.un); }
-      saveLanc(rec);
+      try { await Promise.race([saveLanc(rec), new Promise((_, rj) => setTimeout(() => rj(new Error("tempo")), 20000))]); }
+      catch(e){ return `Sem resposta. Toque ${novo ? "Lançar" : "Salvar"} de novo.`; }
     }});
   const d = $("#dell"); if (d) d.onclick = () => { closeModal(); confirmBox("Excluir este lançamento? O comprovante fica guardado.", () => write("lanc/"+l.id, null)); };
   const fc = $("#f_cat"), fv = $("#f_un");
@@ -1565,7 +1576,7 @@ function responde(t){
   return "Não entendi essa. Tente <b>pedidos em andamento</b>, <b>quanto falta pagar</b>, <b>peças por cor</b>, <b>custo por peça</b> ou o código de um pedido, como <b>P4</b>.";
 }
 /* mensagem de cobrança para o WhatsApp: tudo o que está em aberto, por pedido e etapa */
-function proxSabado(){ const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); return d.toISOString().slice(0,10); }
+function proxSabado(){ const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); return ymd(d); }
 function msgCobranca(){
   const nomeSec = k => k === "Servicos" ? "Serviços" : (SECOES.find(x => x[0] === k) || [0, k])[1];
   const blocos = []; let tot = 0;
@@ -1573,7 +1584,7 @@ function msgCobranca(){
     blocos.push(`*${opCode(o)} · ${produto(o.produtoId)?.nome || ""}*\n` + g.secs.map(x => `• ${nomeSec(x.key)}: ${brl(x.ab)}`).join("\n")); });
   const ger = S.lanc.filter(l => l.tipo !== "recebimento" && !l.opId).map(l => ({l, ab: pn(l.valor) - (S.F.map[l.id]?.pago || 0)})).filter(x => x.ab > 0.005);
   if (ger.length){ const t = sum(ger, x => x.ab); tot += t; blocos.push(`*Serviços gerais*\n` + ger.map(x => `• ${x.l.desc || "Serviço"}: ${brl(x.ab)}`).join("\n")); }
-  const fim = proxSabado(), ini = (() => { const d = new Date(fim + "T12:00:00"); d.setDate(d.getDate() - 6); return d.toISOString().slice(0,10); })(), dm = x => fdate(x).slice(0,5);
+  const fim = proxSabado(), ini = (() => { const d = new Date(fim + "T12:00:00"); d.setDate(d.getDate() - 6); return ymd(d); })(), dm = x => fdate(x).slice(0,5);
   return `Oi, Thaty!\n\n*Fechamento da semana · ${dm(ini)} a ${dm(fim)}*\n\n${blocos.join("\n\n")}\n\n*Total da semana: ${brl(tot)}*\n\n*PIX para pagamento*\nChave: ${PIX.chave}\n${PIX.nome}\n${PIX.banco}`;
 }
 function viewCadastros(){
@@ -1720,7 +1731,7 @@ function bind(){
 
   // detalhe do pedido
   const op = S.opId && opById(S.opId); if (!op || S.view !== "producoes") return;
-  const upd = fn => { const o = clone(op); o.corte ||= {entregas:[],pagamentos:[]}; o.costuras ||= []; o.entregasCliente ||= []; fn(o); saveOp(o); };
+  const upd = fn => { const o = clone(opById(op.id) || op); o.corte ||= {entregas:[],pagamentos:[]}; o.costuras ||= []; o.entregasCliente ||= []; fn(o); saveOp(o); };
   const e1 = $("#editop"); if (e1) e1.onclick = () => opForm(op);
   const e2 = $("#editop2"); if (e2) e2.onclick = () => opForm(op);
   const fim = $("#fimop"); if (fim) fim.onclick = () => { const go = () => upd(o => { o.concluida = !o.concluida; o.dataFinal = o.concluida ? (o.dataFinal || today()) : ""; }); const op0 = S.ops.find(o => o.id === S.opId), k0 = op0 && calc(op0); if (op0 && !op0.concluida && k0 && k0.qtd && k0.costurado < k0.qtd) confirmar("Concluir pedido?", `Foram entregues ${fmt(k0.costurado)} de ${fmt(k0.qtd)} peças. Concluir mesmo assim?`, "Concluir", go); else go(); };
@@ -1776,8 +1787,8 @@ function parteForm(op, idx, sugQtd){
     {name:"custoUn",label:"Valor da costura por peça (R$)",type:"num",full:true,value:t?.custoUn ?? S.cfg.costuraUn}],
     onSave: v => {
       if (!v.local) return "Informe a oficina."; if (!v.qtd) return "Informe as peças enviadas.";
-      const o = clone(op); o.costuras ||= [];
-      if (t) Object.assign(o.costuras[idx], v); else o.costuras.push({id:uid(), ...v, entregas:[], pagamentos:[]});
+      const o = clone(opById(op.id) || op); o.costuras ||= [];
+      if (t){ if (!o.costuras[idx]) return "Esta costura mudou. Feche e abra de novo."; Object.assign(o.costuras[idx], v); } else o.costuras.push({id:uid(), ...v, entregas:[], pagamentos:[]});
       saveOp(o);
     }});
 }
@@ -1842,7 +1853,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 110;
+const APP_V = 111;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
@@ -1868,7 +1879,7 @@ function bindLogin(){
   $("#entrar").onclick = () => go_($("#pin").value.trim(), $("#entrar")); $("#pin").onkeydown = e => { if (e.key === "Enter") go_($("#pin").value.trim(), $("#entrar")); };
   $("#pin").oninput = e => { const v = e.target.value.trim(); if (v.length === 4 && /^\d{4}$/.test(v) && !$("#entrar").disabled) go_(v, $("#entrar")); };
 }
-function sair(){ S._abriu = false; caches.delete("pt-auth").catch(()=>{}); S.pushAtivo = false; store.set("pt_pin", null); store.set("pt_user", null); store.set("ptn_cache", null); S.ok = false; S.pin = ""; S.user = ""; COLS.forEach(c => S.loaded[c] = false); $("#who").hidden = true; render(); }
+function sair(){ S._abriu = false; S.fresh = false; caches.delete("pt-auth").catch(()=>{}); S.pushAtivo = false; store.set("pt_pin", null); store.set("pt_user", null); store.set("ptn_cache", null); S.ok = false; S.pin = ""; S.user = ""; COLS.forEach(c => S.loaded[c] = false); $("#who").hidden = true; render(); }
 function arrumaAbas(){
   const nav = $("#tabs"); if (!nav) return;
   const bi = nav.querySelector('[data-v="inicio"]'), bp = nav.querySelector('[data-v="producoes"]');
@@ -1888,9 +1899,10 @@ async function carregar(){
   setSync("Carregando…");
   try {
     const j = await api("getAll");
-    COLS.forEach(c => { S[c] = j.data[c] || []; S.loaded[c] = true; });
+    COLS.forEach(c => { S[c] = [...new Map((j.data[c] || []).map(x => [x.id, x])).values()]; S.loaded[c] = true; }); // linha com id repetido: fica só a última
+    S.fresh = true;
     const g = (j.data.config || []).find(x => x.id === "geral"); S.cfg = {...DEF_CFG, ...(g || {})}; delete S.cfg.id;
-    if (!S.readonly && Number(S.cfg.assessoria) === 1 && !S.cfg.mig12) { S.cfg.assessoria = 1.2; S.cfg.mig12 = 1; write("config/geral", {...S.cfg}); }
+    if (adm() && S.user && Number(S.cfg.assessoria) === 1 && !S.cfg.mig12) { S.cfg.assessoria = 1.2; S.cfg.mig12 = 1; write("config/geral", {...S.cfg}); }
     S.rev = j.rev; S.erroCarga = false; setSync("Sincronizado");
     salvarCache(); syncTodos();
   } catch(e){ S.erroCarga = true; setSync("Sem conexão"); }

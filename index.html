@@ -247,7 +247,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const brl = n => (isFinite(n) ? n : 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const fmt = (n,d=0) => (isFinite(n) ? n : 0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
-const pn = v => { if (typeof v === "number") return v; let s = String(v ?? "").trim().replace(/[R$\s]/g,""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g,"").replace(",","."); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const pn = v => { if (typeof v === "number") return v; let s = String(v ?? "").trim().replace(/[R$\s]/g,""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g,"").replace(",","."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,""); const n = parseFloat(s); return isFinite(n) ? n : 0; };
 const r2 = n => Math.round(n*100)/100;
 const sum = (a,f) => (a||[]).reduce((t,x) => t + (f ? f(x) : x), 0);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
@@ -276,7 +276,9 @@ function write(path, data){
   const [col, id] = path.split("/");
   // aplica na tela na hora
   const key = col === "config" ? null : col;
-  if (key){ const arr = S[key]; const i = arr.findIndex(x => x.id === id); if (data === null){ if (i >= 0) arr.splice(i,1); } else { const o = {id, ...clone(data)}; if (i >= 0) arr[i] = o; else arr.push(o); } }
+  if (key){ const arr = S[key]; const i = arr.findIndex(x => x.id === id);
+    if (data === null){ for (let j = arr.length - 1; j >= 0; j--) if (arr[j].id === id) arr.splice(j,1); }
+    else { const o = {id, ...clone(data)}; if (i >= 0){ arr[i] = o; for (let j = arr.length - 1; j > i; j--) if (arr[j].id === id) arr.splice(j,1); } else arr.push(o); } }
   else if (data) S.cfg = {...DEF_CFG, ...data};
   pendentes++; setSync("Salvando…"); render(); salvarCache();
   const run = () => api("put", {col, id, data}).then(j => { S.rev = j.rev; }).catch(e => { toast("Não foi possível salvar: " + e.message); carregar(); })
@@ -1038,7 +1040,7 @@ async function carregar(){
   setSync("Carregando…");
   try {
     const j = await api("getAll");
-    COLS.forEach(c => { S[c] = j.data[c] || []; S.loaded[c] = true; });
+    COLS.forEach(c => { S[c] = [...new Map((j.data[c] || []).map(x => [x.id, x])).values()]; S.loaded[c] = true; });
     const g = (j.data.config || []).find(x => x.id === "geral"); S.cfg = {...DEF_CFG, ...(g || {})}; delete S.cfg.id;
     if (!S.readonly && Number(S.cfg.assessoria) === 1 && !S.cfg.mig12) { S.cfg.assessoria = 1.2; S.cfg.mig12 = 1; write("config/geral", {...S.cfg}); }
     S.rev = j.rev; S.erroCarga = false; setSync("Sincronizado");
