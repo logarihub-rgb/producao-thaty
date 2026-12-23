@@ -1380,7 +1380,8 @@ function lucroCard(){
 }
 /* ---------- Sandel: quando o corte de uma compra da Thaty termina, a entrega do corte entra sozinha no pedido ligado aos rolos dessa compra ---------- */
 const SAN_API = "https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec";
-const codCompraT = v => { const p = String(v.protocolo||""); return p && !/enviando/.test(p) ? p : (v.tipo === "pronta" ? "PE" : "EN") + "-" + String(v.aba||"").replace(/\s+/g,"").slice(0,8) + "-" + v.linha; };
+/* o protocolo recomeça todo mês: o código leva o mês da aba (igual ao Tecido e à Sandel) */
+const codCompraT = v => { const p = String(v.protocolo||""), m = String(v.aba||"").replace(/^\s*controle de vendas\s*/i,"").trim(); return p && !/enviando/.test(p) ? p + (m ? " " + m[0].toUpperCase() + m.slice(1).toLowerCase() : "") : (v.tipo === "pronta" ? "PE" : "EN") + "-" + String(v.aba||"").replace(/\s+/g,"").slice(0,8) + "-" + v.linha; };
 function sanFimT(c){ const o = []; for (const l of (c.log||[])){ if (l.t === "x"){ for (let j = o.length-1; j >= 0; j--) if (o[j].e === l.e){ o.splice(j,1); break; } } else o.push(l); }
   const L = o.filter(x => x.e === "corte"), u = L[L.length-1]; return u && u.t === "f" ? String(u.em||"").slice(0,10) || today() : ""; }
 async function sanThaty(compras){
@@ -1919,7 +1920,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 112;
+const APP_V = 113;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
