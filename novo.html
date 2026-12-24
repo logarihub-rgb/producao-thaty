@@ -1388,12 +1388,13 @@ async function sanThaty(compras){
   let pin = null; try { pin = localStorage.getItem("san_pin") || localStorage.getItem("cor_pin"); } catch(e){} if (!pin) return;
   const j = await (await fetch(SAN_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{}}), redirect:"follow"})).json(); if (!j || !j.ok) return;
   const Sd = j.data || {}, ids = (Sd.clientes||[]).filter(c => /tha|tati|taty/i.test(c.nome||"")).map(c => c.id);
-  const cods = {}; compras.forEach(v => cods[`${v.aba}|${v.linha}`] = codCompraT(v));
+  const cods = {}; [...(S._tecCompras||[]), ...compras].forEach(v => cods[`${v.aba}|${v.linha}`] = codCompraT(v));
   const ref = r => cods[r.k.split("|").slice(0,2).join("|")];
   const ja = new Set(S.ops.flatMap(o => ((o.corte||{}).entregas||[]).map(e => e.id)));
   (Sd.cortes||[]).filter(c => ids.includes(c.cli) && c.compra && sanFimT(c)).forEach(c => {
     const eid = "sandel-" + c.id; if (ja.has(eid)) return;
-    const cand = S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra));
+    /* acha a produção pelo rolo ligado ou pelo pedido do app Tecido (tecPed): a produção nova já nasce ligada ao pedido, antes dos rolos */
+    const cand = S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra) || (o.tecPed && cods[o.tecPed] === c.compra));
     let op = cand.length === 1 ? cand[0] : null;
     if (!op && cand.length > 1){ const cc = {}; (c.cores||[]).forEach(x => { const k = corCanon(x.cor); cc[k] = (cc[k]||0) + (+x.rolos||0); });
       op = cand.find(o => { const oc = {}; (o.rolosTec||[]).filter(r => ref(r) === c.compra).forEach(r => { const k = corCanon(r.cor); oc[k] = (oc[k]||0) + 1; });
