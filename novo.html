@@ -1391,7 +1391,8 @@ async function sanThaty(compras){
   const cods = {}; [...(S._tecCompras||[]), ...compras].forEach(v => cods[`${v.aba}|${v.linha}`] = codCompraT(v));
   const ref = r => cods[r.k.split("|").slice(0,2).join("|")];
   const ja = new Set(S.ops.flatMap(o => ((o.corte||{}).entregas||[]).map(e => e.id)));
-  (Sd.cortes||[]).filter(c => ids.includes(c.cli) && c.compra && sanFimT(c)).forEach(c => {
+  let novos = 0;
+  (Sd.cortes||[]).filter(c => ids.includes(c.cli) && (c.compra || c.pai) && sanFimT(c)).forEach(c => {
     const eid = "sandel-" + c.id; if (ja.has(eid)) return;
     /* acha a produção pelo rolo ligado ou pelo pedido do app Tecido (tecPed): a produção nova já nasce ligada ao pedido, antes dos rolos */
     const cand = S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra) || (o.tecPed && cods[o.tecPed] === c.compra));
@@ -1399,17 +1400,35 @@ async function sanThaty(compras){
     if (!op && cand.length > 1){ const cc = {}; (c.cores||[]).forEach(x => { const k = corCanon(x.cor); cc[k] = (cc[k]||0) + (+x.rolos||0); });
       op = cand.find(o => { const oc = {}; (o.rolosTec||[]).filter(r => ref(r) === c.compra).forEach(r => { const k = corCanon(r.cor); oc[k] = (oc[k]||0) + 1; });
         return Object.keys({...cc, ...oc}).every(k => (cc[k]||0) === (oc[k]||0)); }) || null; }
-    if (!op) return;
+    /* sem produção para esse corte: cria sozinha, já ligada ao pedido do app Tecido (o pagamento de lá entra sozinho).
+       Mini corte com o retalho (sem compra) vira uma produção de retalho, sem custo de tecido. */
+    let nova = false;
+    if (!op){
+      const key = c.compra ? Object.keys(cods).find(k => cods[k] === c.compra && !S.ops.some(o => o.tecPed === k)) : "";
+      if (c.compra && !key) return;
+      const pr = prodDoCorte(c.modelo);
+      if (!pr){ toast(`Corte ${c.cod||""} da Sandel: o modelo "${c.modelo||"?"}" não está nos produtos da Thaty. Cadastre e abra de novo.`); return; }
+      const cr = (c.cores||[]).map(x => ({cor: corCanon(x.cor), rolos: +x.rolos||0}));
+      op = {id: "op" + uid(), num: Math.max(0, ...S.ops.map(o => o.num||0)) + 1, produtoId: pr.id, data: String(c.data||today()).slice(0,10), qtd: 0, kg: "", precoKg: c.compra ? (pn(pr.precoKg) || "") : "", rolos: c.compra ? sum(cr, x => x.rolos) : 0, sku: "", retalho: !c.compra,
+        obs: `Criada sozinha pelo corte ${c.cod||""} da Sandel` + (c.pai ? " (mini corte com o retalho)" : ""), cores: cr, solicitado: false, aceito: true, por: "Sandel",
+        corte: {local: "SANDEL", custoUn: +c.preco || S.cfg.corteUn, entregas: [], pagamentos: []}, costuras: [], entregasCliente: [], concluida: false, criadoEm: new Date().toISOString(), ...(key ? {tecPed: key} : {})};
+      nova = true;
+    }
     const enc = c.enc || {}, ret = c.ret || {}, tams = [...new Set([...Object.keys(enc), ...Object.keys(ret)])];
     const porCor = (c.cores||[]).map(x => { const t = {}; tams.forEach(k => { const q = (+x.folhas||0) * (+enc[k]||0) + (+x.fret||0) * (+ret[k]||0); if (q) t[k] = q; });
       return {cor: corCanon(x.cor), rolos: +x.rolos||0, qtd: sum(Object.values(t), q => q), ...(Object.keys(t).length ? {tamanhos: t} : {})}; }).filter(x => x.qtd);
     const total = sum(porCor, x => x.qtd); if (!total) return;
     const o = clone(op); o.corte ||= {}; o.corte.entregas ||= [];
+    if (nova){ o.qtd = total; o.cores = (o.cores||[]).map(x => ({...x, qtd: sum(porCor.filter(p => p.cor === x.cor), p => p.qtd)})); novos++; }
     o.corte.entregas.push({id: eid, data: sanFimT(c), qtd: total, obs: "Corte " + (c.cod||"") + " da Sandel", porCor});
     o.corte.local = "SANDEL"; if (+c.preco) o.corte.custoUn = +c.preco;
-    ja.add(eid); saveOp(o); toast(`Corte ${c.cod||""} da Sandel lançado no ${opCode(op)} ✓`);
+    ja.add(eid); saveOp(o); toast(nova ? `Produção ${opCode(o)} criada com o corte ${c.cod||""} da Sandel ✓` : `Corte ${c.cod||""} da Sandel lançado no ${opCode(op)} ✓`);
   });
+  return novos;
 }
+/* produto da Thaty pelo nome do modelo do corte ("New baby look lore" → "LORE - BABY LOOK"): o que tiver mais palavras iguais */
+const nrmP = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+function prodDoCorte(m){ const w = nrmP(m); let best = null, bs = 0; (S.produtos||[]).forEach(p => { const n = nrmP(p.nome).filter(x => w.includes(x)).length; if (n > bs){ bs = n; best = p; } }); return best; }
 // cor do app da Thaty → cor do app Tecido
 const corTec = c => ({off:"Marfim", "off white":"Marfim", offwhite:"Marfim"})[String(c||"").trim().toLowerCase()] || String(c||"").trim();
 const tecMapa = op => { const m = {}; (op.cores||[]).forEach(c => { if (pn(c.rolos) > 0){ const k = corTec(c.cor); m[k] = (m[k]||0) + pn(c.rolos); } }); return m; };
@@ -1459,7 +1478,9 @@ function syncPagTecido(){
           write("lanc/" + id, {tipo:"recebimento", opId: opP, data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
         else if (rec <= 0.005 && ex) write("lanc/" + id, null);
       });
-      await sanThaty(compras).catch(() => {});
+      /* produção criada agora pelo corte: roda de novo para já puxar o valor pago e os kg do app Tecido */
+      const novos = await sanThaty([...compras, ...todas]).catch(() => 0);
+      if (novos) setTimeout(() => { S._tecSync = false; syncPagTecido(); }, 4000);
     } catch(e){}
   }, 1500);
 }
