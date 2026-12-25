@@ -1382,8 +1382,10 @@ function lucroCard(){
 const SAN_API = "https://script.google.com/macros/s/AKfycbyxHiOKRZYJDbcumVw15mSdiRDdMSg2b752QJViz10_kH1_UuosrjnTegTtE0xug4Rl/exec";
 /* o protocolo recomeça todo mês: o código leva o mês da aba (igual ao Tecido e à Sandel) */
 const codCompraT = v => { const p = String(v.protocolo||""), m = String(v.aba||"").replace(/^\s*controle de vendas\s*/i,"").trim(); return p && !/enviando/.test(p) ? p + (m ? " " + m[0].toUpperCase() + m.slice(1).toLowerCase() : "") : (v.tipo === "pronta" ? "PE" : "EN") + "-" + String(v.aba||"").replace(/\s+/g,"").slice(0,8) + "-" + v.linha; };
+/* o horário do corte vem em UTC: depois das 21h ele já é o dia seguinte; aqui vale o dia do Brasil */
+function diaBR(iso){ const d = new Date(iso||""); return isNaN(d) ? String(iso||"").slice(0,10) : new Date(d.getTime() - 3*3600000).toISOString().slice(0,10); }
 function sanFimT(c){ const o = []; for (const l of (c.log||[])){ if (l.t === "x"){ for (let j = o.length-1; j >= 0; j--) if (o[j].e === l.e){ o.splice(j,1); break; } } else o.push(l); }
-  const L = o.filter(x => x.e === "corte"), u = L[L.length-1]; return u && u.t === "f" ? String(u.em||"").slice(0,10) || today() : ""; }
+  const L = o.filter(x => x.e === "corte"), u = L[L.length-1]; return u && u.t === "f" ? diaBR(u.em) || today() : ""; }
 async function sanThaty(compras){
   let pin = null; try { pin = localStorage.getItem("san_pin") || localStorage.getItem("cor_pin"); } catch(e){} if (!pin) return;
   const j = await (await fetch(SAN_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{}}), redirect:"follow"})).json(); if (!j || !j.ok) return;
@@ -1977,7 +1979,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 115;
+const APP_V = 116, SW_V = 22; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
@@ -2044,9 +2046,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 let _novaV = 0;
 async function checaVersao(){
   try {
-    const t = await (await fetch("novo.html?fresh=" + Date.now(), {cache:"no-store"})).text();
-    const v = +((t.match(/const APP_V = (\d+)/) || [])[1] || 0);
-    if (v > APP_V && v !== _novaV) { _novaV = v; mostraAtualizar(); }
+    const t = await (await fetch("sw.js?fresh=" + Date.now(), {cache:"no-store"})).text(); // só o arquivo pequeno, não o app inteiro
+    const v = +((t.match(/producao-thaty-v(\d+)/) || [])[1] || 0);
+    if (v > SW_V && v !== _novaV) { await (await fetch("novo.html?fresh=" + Date.now(), {cache:"no-store"})).text(); /* já deixa a versão nova guardada para o toque em atualizar */ _novaV = v; mostraAtualizar(); }
   } catch(e) {}
   try { (await navigator.serviceWorker?.getRegistration())?.update(); } catch(e) {}
 }
