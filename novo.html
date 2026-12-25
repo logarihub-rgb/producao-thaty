@@ -1343,7 +1343,7 @@ const TEC_API = "https://script.google.com/macros/s/AKfycbyQv3EXg8p4_41qEuMetFS5
 async function tecCompras(silencioso){
   let pin = localStorage.getItem("tec_pin");
   if (!pin && silencioso) return [];
-  if (!pin){ pin = prompt("Senha (PIN) do app Tecido:"); if (!pin) throw new Error("Sem a senha do app Tecido."); }
+  if (!pin) throw new Error("Entre uma vez no app Tecido neste celular e tente de novo.");
   const r = await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"});
   const j = await r.json(); if (!j || !j.ok) throw new Error(j?.erro || "Erro no app Tecido");
   try { localStorage.setItem("tec_pin", pin); } catch(e){}
@@ -1398,7 +1398,8 @@ async function sanThaty(compras){
     /* acha a produção pelo rolo ligado ou pelo pedido do app Tecido (tecPed): a produção nova já nasce ligada ao pedido, antes dos rolos */
     /* sem o app Tecido aberto neste aparelho, liga pelo mês e pela linha: "PRT|01-14 Dezembro" = "Controle de vendas Dezembro|14" */
     const mesLinha = (k, cp) => { const a = String(cp||"").match(/-(\d+)\s+(\S+)\s*$/), b = String(k||"").match(/controle de vendas\s+(\S+)\s*\|\s*(\d+)$/i); return !!(a && b && a[1] === b[2] && a[2].toLowerCase() === b[1].toLowerCase()); };
-    const cand = S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra) || (o.tecPed && (cods[o.tecPed] ? cods[o.tecPed] === c.compra : mesLinha(o.tecPed, c.compra))));
+    /* retalho não tem compra: sem isto, com o app Tecido fora do ar ele grudava na produção errada (undefined === undefined) */
+    const cand = !c.compra ? [] : S.ops.filter(o => (o.rolosTec||[]).some(r => ref(r) === c.compra) || (o.tecPed && (cods[o.tecPed] ? cods[o.tecPed] === c.compra : mesLinha(o.tecPed, c.compra))));
     let op = cand.length === 1 ? cand[0] : null;
     if (!op && cand.length > 1){ const cc = {}; (c.cores||[]).forEach(x => { const k = corCanon(x.cor); cc[k] = (cc[k]||0) + (+x.rolos||0); });
       op = cand.find(o => { const oc = {}; (o.rolosTec||[]).filter(r => ref(r) === c.compra).forEach(r => { const k = corCanon(r.cor); oc[k] = (oc[k]||0) + 1; });
@@ -1976,7 +1977,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 114;
+const APP_V = 115;
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
