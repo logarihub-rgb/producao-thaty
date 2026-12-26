@@ -561,6 +561,9 @@ function finOp(opId, F){
   return {cob, desp, pago, aberto: cob + desp - pago};
 }
 
+/* corte vindo da Sandel só entra aqui depois de terminado: se todos os rolos já foram cortados, não falta peça (o risco pode render menos que o pedido) */
+const doSandel = e => /^sandel-/.test(e.id || "");
+function corteFim(op){ const es = (op.corte||{}).entregas || []; return es.some(doSandel) && sum(es, e => sum(e.porCor, p => pn(p.rolos))) >= pn(op.rolos); }
 function calc(op){
   const prod = produto(op.produtoId);
   const qtd = pn(op.qtd);
@@ -585,7 +588,7 @@ function calc(op){
   // etapas: tecido, corte, costura (entrega da oficina = entrega para a Thaty), finalizado
   // depois do corte, a meta de costura e entrega passa a ser o que saiu do corte (não o pedido)
   const alvo = pecasReais;
-  const corteOk = cortado > 0 && (cortado >= qtd || enviado > 0);
+  const corteOk = cortado > 0 && (cortado >= qtd || enviado > 0 || corteFim(op));
   const etapa = [tecidoOk ? 2 : 0, corteOk ? 2 : cortado ? 1 : 0, costurado >= alvo && alvo ? 2 : enviado ? 1 : 0, op.concluida || (alvo && costurado >= alvo) ? 2 : 0];
   let st = 0, stLabel = "Aguardando tecido";
   if (op.concluida || (alvo && costurado >= alvo)){ st = 3; stLabel = "Entregue"; }
@@ -596,7 +599,7 @@ function calc(op){
   return {
     prod, qtd: alvo, pedido: qtd, custoTecido, porItem, realUn, realTotal:realUn*alvo, estUn:custoProduto(prod),
     pecasRolo: pn(op.rolos) ? alvo / pn(op.rolos) : null, assessoria: alvo * S.cfg.assessoria,
-    cortado, aCortar:Math.max(0,qtd-cortado), corteUn, corteTotal:qtd*corteUn, cortePago, corteAPagar:Math.max(0, cortado*corteUn - cortePago),
+    cortado, aCortar: corteFim(op) ? 0 : Math.max(0,qtd-cortado), corteUn, corteTotal:qtd*corteUn, cortePago, corteAPagar:Math.max(0, cortado*corteUn - cortePago),
     partes, enviado, aEnviar:Math.max(0, cortado-enviado), costurado, naCostura:Math.max(0, enviado-costurado),
     entregueCliente,
     costuraAPagar: sum(partes,t=>t.aPagar), etapa,
@@ -698,7 +701,7 @@ function deveThaty(){ return sum(S.ops.filter(o => !pendente(o)), o => secsDe(o.
 function precisaItens(){
   const L = [];
   sortedOps().filter(pendente).forEach(o => L.push({c:"var(--bad)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: pedido novo da Thaty`, d:"Aceite para começar", go:`go('producoes','${o.id}')`}));
-  sortedOps().filter(o => !pendente(o) && !o.retalho && !pn(o.kg) && !o.concluida).forEach(o => L.push({c:"var(--warn)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: falta o tecido`, d:"Lançar o tecido comprado", go:`go('producoes','${o.id}')`}));
+  sortedOps().filter(o => !pendente(o) && !o.retalho && !pn(o.kg) && !o.concluida && !o.tecPed).forEach(o => L.push({c:"var(--warn)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: falta o tecido`, d:"Lançar o tecido comprado", go:`go('producoes','${o.id}')`}));
   const of = aPagarOficinas(); if (of > 0.005) L.push({c:"var(--warn)", t:`Você paga cortador e oficinas: ${brl(of)}`, d:"Ver quem recebe quanto", go:`S.fin.op='todas';go('financeiro')`});
   const dv = deveThaty(); if (dv > 0.005) L.push({c:"var(--ok)", t:`A Thaty deve ${brl(dv)}`, d:"Ver pagamentos e fechamento da semana", go:`go('inicio')`});
   return L;
@@ -787,7 +790,7 @@ function fluxo(op, k){
     else { nx = `<b>Pronto ✓</b> · todas as peças entregues`; ok = true; }
     return {html, next:`<div class="next ${ok?"ok":""}">${nx}</div>`, cur};
   }
-  if (!done[0]) nx = `Próximo: <b>lançar o tecido comprado</b>`;
+  if (!done[0]) nx = op.tecPed ? `Tecido: <b>os quilos entram sozinhos do app Tecido</b>` : `Próximo: <b>lançar o tecido comprado</b>`;
   else if (k.aCortar > 0) nx = k.cortado ? `No corte: <b>faltam ${fmt(k.aCortar)} pç</b> (${esc(op.corte?.local||"cortador")})` : `Próximo: <b>mandar para o corte</b> (${esc(op.corte?.local||"cortador")})`;
   else if (k.aEnviar > 0) nx = `Próximo: <b>enviar ${fmt(k.aEnviar)} pç para oficina</b>`;
   else if (k.naCostura > 0) nx = `Na oficina: <b>${fmt(k.naCostura)} pç</b> (${esc([...new Set(ofs)].join(", "))})`;
@@ -868,7 +871,7 @@ function statsProd(prodId){
   // peças por rolo medidas de verdade: só produções já cortadas (peças cortadas ÷ rolos)
   // inclui produções de sobra/retalho (sem rolos): as peças saem dos mesmos rolos
   const med = os.map(o => { const cort = sum((o.corte||{}).entregas, e => pn(e.qtd));
-    const feito = cort > 0 && (cort >= pn(o.qtd) || (o.costuras||[]).length || o.concluida); return {q: feito ? cort : 0, r: o.retalho ? 0 : pn(o.rolos)}; }).filter(x => x.q > 0);
+    const feito = cort > 0 && (cort >= pn(o.qtd) || (o.costuras||[]).length || o.concluida || corteFim(o)); return {q: feito ? cort : 0, r: o.retalho ? 0 : pn(o.rolos)}; }).filter(x => x.q > 0);
   const pprReal = sum(med, x => x.r) ? sum(med, x => x.q) / sum(med, x => x.r) : 0, pprCad = pn(produto(prodId)?.ppr);
   return {n: os.length, valor, kg, qtd, rolos, rate: qtd ? valor/qtd : 0, ppr: pprReal || pprCad, pprReal, pprCad, pprFonte: pprReal ? "corte" : pprCad ? "cadastro" : "", kgRolo: rolos ? kg/rolos : pn(produto(prodId)?.kgRolo),
     precoKg: comPreco ? pn(comPreco.precoKg) : pn(produto(prodId)?.precoKg), costuraUn: cst ? pn(cst.custoUn) : pn(S.cfg.costuraUn)};
@@ -1229,20 +1232,20 @@ function viewOp(id){
   <div><h1>${opCode(op)} · ${esc(k.prod?.nome||"Produto removido")}</h1>
     <div class="muted small">${k.cortado > 0 && k.cortado !== k.pedido ? `Pedido ${fmt(k.pedido)} · saíram ${fmt(k.cortado)} no corte` : `${fmt(k.pedido)} peças`} · início ${fdate(op.data)}${op.dataFinal?` · final ${fdate(op.dataFinal)}`:""}${op.obs?` · ${esc(op.obs)}`:""}</div></div>
   <div class="card">${fl.html}${fl.next}
-    ${adm() && !pendente(op) ? `<button class="btn" style="width:100%" data-rolostec="${esc(op.id)}">🧵 ${(op.rolosTec||[]).length ? `Rolos do app Tecido: ${op.rolosTec.length} (${fmt(sum(op.rolosTec, r => r.kg),2)} kg) · alterar` : "Escolher rolos do app Tecido"}</button>` : ""}
+    ${adm() && !pendente(op) ? `<button class="btn" style="width:100%" data-rolostec="${esc(op.id)}">🧵 ${(op.rolosTec||[]).length ? `${op.rolosTec.length} rolos do Tecido (${fmt(sum(op.rolosTec, r => r.kg),2)} kg) · alterar` : "Escolher rolos do app Tecido"}</button>` : ""}
     ${(op.rolosTec||[]).length ? `<div class="small muted">${Object.entries(op.rolosTec.reduce((m,r) => (m[r.cor] = (m[r.cor]||0) + 1, m), {})).map(([c,n]) => `${c} ${n}`).join(" · ")}</div>` : ""}
     ${pendente(op) ? (adm() ? `<div class="row"><button class="btn pri" style="flex:1" data-aceitar="${esc(op.id)}">✓ Aceitar pedido</button><button class="linkdel" data-recusar="${esc(op.id)}">recusar</button></div>` : !S.readonly ? `<div style="text-align:right"><button class="linkdel" data-recusar="${esc(op.id)}">cancelar este pedido</button></div>` : "") : ""}</div>
 
   <div class="card">
     <div class="step ${cls(0)}"><i>${num(0)}</i><div><h2>Tecido</h2>
-      <div>${op.retalho ? "Feito com retalho (sem custo de tecido)" : pn(op.kg) ? `<b>${fmt(pn(op.kg),2)} kg</b> × ${brl(pn(op.precoKg))} = <b>${brl(k.custoTecido)}</b>` : `<span class="muted">Ainda não lançado.</span>`}</div>
+      <div>${op.retalho ? "Feito com retalho (sem custo de tecido)" : pn(op.kg) ? `<b>${fmt(pn(op.kg),2)} kg</b> × ${brl(pn(op.precoKg))} = <b>${brl(k.custoTecido)}</b>` : `<span class="muted">${adm() && op.tecPed ? "Entra sozinho do app Tecido quando a entrega for lançada lá." : "Ainda não lançado."}</span>`}</div>
       ${tn.consumo && adm() ? `<div class="small muted">Cálculo: precisa de ${fmt(tn.kg,1)} kg${tn.rolos?` · ${tn.rolos} rolos`:""}${pn(op.rolos)?` · comprou ${fmt(pn(op.rolos))} rolos`:""}</div>` : ""}
-      ${ed && !pn(op.kg) && !op.retalho ? `<div><button class="btn sm pri" id="editop2">Lançar tecido</button></div>` : ""}
+      ${ed && !pn(op.kg) && !op.retalho && !op.tecPed ? `<div><button class="btn sm pri" id="editop2">Lançar tecido</button></div>` : ""}
     </div></div>
 
     <div class="step ${cls(1)}"><i>${num(1)}</i><div><div class="row between"><h2>Corte</h2>${ed?`<button class="btn sm ghost" id="editcorte">${esc(c.local||"Cortador")} · ${brl(k.corteUn)}/pç ✎</button>`:`<span class="small muted">${esc(c.local||"")}</span>`}</div>
       <div class="row between small"><span><b>${fmt(k.cortado)}</b> cortadas · pedido ${fmt(k.pedido)}</span>${k.aCortar?`<span class="muted">faltam ${fmt(k.aCortar)}</span>`:""}</div>${bar(k.cortado,q)}
-      <div class="row">${ed && k.aCortar ? `<button class="btn sm pri" data-add="ce|">+ Chegou do corte</button>` : ""}${ed ? `<button class="btn sm" id="pdfcorte">📄 Ler PDF do corte</button>` : ""}</div>
+      <div class="row">${ed && k.aCortar ? `<button class="btn sm pri" data-add="ce|">+ Chegou do corte</button>` : ""}${ed ? ((c.entregas||[]).some(doSandel) ? ((c.entregas||[]).some(e => doSandel(e) && !(e.anexo||{}).id) ? `<button class="btn sm" id="pdfsandel">📄 Puxar PDF da Sandel</button>` : "") : `<button class="btn sm" id="pdfcorte">📄 Ler PDF do corte</button>`) : ""}</div>
       ${corHtml(op)}
       <details class="mini"><summary>Entregas do corte (${(c.entregas||[]).length})</summary>${hist(c.entregas,"ce","")}${ed && !k.aCortar ? `<button class="btn sm" data-add="ce|">+ Entrega</button>` : ""}</details>
       ${ed ? `<details class="mini"><summary>Pagamento ao cortador · ${k.corteAPagar>0.005?`<b style="color:var(--bad)">a pagar ${brl(k.corteAPagar)}</b>`:`pago ${brl(k.cortePago)}`}</summary>${hist(c.pagamentos,"cp","",true)}<button class="btn sm" data-add="cp|">+ Paguei o cortador</button></details>` : ""}
@@ -1438,7 +1441,7 @@ const sanPorCor = c => { const enc = c.enc || {}, ret = c.ret || {}, tams = [...
 function sanAjusta(c, eid){
   const op = S.ops.find(o => ((o.corte||{}).entregas||[]).some(e => e.id === eid)); if (!op) return;
   const porCor = sanPorCor(c), total = sum(porCor, x => x.qtd), e0 = op.corte.entregas.find(e => e.id === eid); if (!total || pn(e0.qtd) === total) return;
-  const o = clone(op), e = o.corte.entregas.find(x => x.id === eid); e.qtd = total; e.porCor = porCor; saveOp(o);
+  const o = clone(op), e = o.corte.entregas.find(x => x.id === eid); e.qtd = total; e.porCor = porCor; delete e.anexo; PDF_T.delete(eid); saveOp(o); // corte corrigido na Sandel: puxa o PDF novo
 }
 /* pagamento do corte: o Manuel lança só no app de corte (Sandel) e baixa sozinho aqui: na conta da Thaty (sessão Corte) e no "pago ao cortador".
    Pagamento apagado ou corrigido lá também muda aqui. Se o mesmo valor já foi lançado à mão aqui (até 3 dias de diferença), não conta duas vezes. */
@@ -1481,6 +1484,32 @@ async function tecPedido(opId){
   const o = S.ops.find(x => x.id === opId); if (!o || o.tecPed) return;
   saveOp({...clone(o), tecPed: `${v.aba}|${v.linha}`}); toast(`${opCode(o)} ligado ao pedido do app Tecido ✓`);
 }
+/* rolos (cor e kg) da compra ligada: entram sozinhos quando a compra é só desta produção e a soma dos rolos bate com o kg entregue */
+function rolosDaCompra(o, v, kg, pk){
+  const rs = v.rolos || [], ref = `${v.aba}|${v.linha}`; if ((o.rolosTec||[]).length || !rs.length || Math.abs(sum(rs, r => pn(r.kg)) - kg) > 0.05) return null;
+  if (S.ops.some(x => x.id !== o.id && (x.tecPed === ref || (x.rolosTec||[]).some(r => r.k.startsWith(ref + "|"))))) return null;
+  return rs.map((r,i) => ({k:`${ref}|${i}`, cor:r.cor, kg:pn(r.kg), precoKg:pk, compra:v.data}));
+}
+/* PDF do corte: o app de corte (mesmo endereço) abre escondido, gera o PDF e devolve; aqui ele sobe e fica no pedido */
+function pdfSandel(cid){ return new Promise((ok, no) => {
+  if (!localStorage.getItem("cor_pin")) return no("Entre uma vez no app da Sandel neste aparelho e tente de novo.");
+  const f = document.createElement("iframe"); f.style.display = "none"; f.setAttribute("aria-hidden", "true"); f.src = new URL("../corte/index.html?pdfde=" + encodeURIComponent(cid), location.href).href;
+  const fim = () => { clearTimeout(t); removeEventListener("message", ouve); f.remove(); };
+  const ouve = e => { if (e.origin !== location.origin || !e.data || e.data.t !== "corte-pdf" || e.data.id !== cid) return; fim(); const a = (e.data.files||[])[0]; a ? ok(a) : no(e.data.erro || "A Sandel não gerou o PDF."); };
+  const t = setTimeout(() => { fim(); no("O app da Sandel demorou para responder. Tente de novo."); }, 75000);
+  addEventListener("message", ouve); document.body.appendChild(f); }); }
+const PDF_T = new Set(); let PDF_ON = false;
+async function pdfsSandel(opId){
+  if (PDF_ON || !adm() || !S.fresh || SO_SYNC) return; PDF_ON = true;
+  try {
+    const L = S.ops.filter(o => !opId || o.id === opId).flatMap(o => ((o.corte||{}).entregas||[]).filter(e => doSandel(e) && !(e.anexo||{}).id && (opId || !PDF_T.has(e.id))).map(e => [o.id, e.id]));
+    for (const [oid, eid] of L){ PDF_T.add(eid);
+      try { const anexo = await uploadFile(await pdfSandel(eid.slice(7))); const x = S.ops.find(o => o.id === oid); if (!x) continue;
+        const o = clone(x), e = o.corte.entregas.find(y => y.id === eid); if (!e || (e.anexo||{}).id) continue;
+        e.anexo = anexo; saveOp(o); toast(`${opCode(o)}: PDF do corte da Sandel anexado ✓`);
+      } catch(er){ if (opId) toast(typeof er === "string" ? er : "Não consegui puxar o PDF agora."); } }
+  } finally { PDF_ON = false; if (opId && !$("#modal-root").innerHTML) render(); }
+}
 function syncPagTecido(){
   if (!adm() || !S.fresh || S._tecSync) return; S._tecSync = true; S._tecEm = Date.now();
   setTimeout(() => umaVez(async () => {
@@ -1491,7 +1520,8 @@ function syncPagTecido(){
       const todas = await (async () => { try { const pin = localStorage.getItem("tec_pin"); if (!pin) return []; const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? (j.data.vendas||[]) : []; } catch(e){ return []; } })();
       S.ops.filter(o => o.tecPed).forEach(o => { const v = todas.find(x => `${x.aba}|${x.linha}` === o.tecPed); if (!v) return;
         const kg = Math.round(pn(v.kgEntregue) * 100) / 100, pk = pn(v.precoKg) || pn(o.precoKg);
-        if (kg > 0 && (Math.abs(pn(o.kg) - kg) > 0.005 || Math.abs(pn(o.precoKg) - pk) > 0.005)) saveOp({...clone(o), kg, precoKg: pk, retalho:false}); });
+        const rt = rolosDaCompra(o, v, kg, pk), parte = (o.rolosTec||[]).length && (o.rolosTec||[]).length < (v.rolos||[]).length; // escolheu só parte dos rolos: vale a escolha
+        if (kg > 0 && !parte && (rt || Math.abs(pn(o.kg) - kg) > 0.005 || Math.abs(pn(o.precoKg) - pk) > 0.005)) saveOp({...clone(o), kg, precoKg: pk, retalho:false, ...(rt ? {rolosTec: rt, rolos: rt.length} : {})}); });
       S.ops.filter(o => o.tecAuto && !o.tecPed && !o.retalho).forEach(o => tecPedido(o.id).catch(() => {}));
       const ligadas = new Set(S.ops.flatMap(o => [...(o.rolosTec||[]).map(r => r.k.split("|").slice(0,2).join("|")), ...(o.tecPed ? [o.tecPed] : [])]));
       [...compras, ...todas.filter(t => !compras.some(c => c.aba === t.aba && c.linha === t.linha))].forEach(v => {
@@ -1514,7 +1544,7 @@ function syncPagTecido(){
       if (novos){ S._deNovo = 1; setTimeout(() => { S._deNovo = 0; S._tecSync = false; syncPagTecido(); }, 4000); }
     } catch(e){}
     for (let i = 0; pendentes && i < 200; i++) await new Promise(r => setTimeout(r, 300));
-  }).then(() => { if (!S._deNovo) avisaSync(!!S._sanOk); }), 1500);
+  }).then(() => { if (!S._deNovo){ avisaSync(!!S._sanOk); pdfsSandel(); } }), 1500);
 }
 /* o app da Thaty e a cópia escondida que o app de corte abre não sincronizam ao mesmo tempo */
 const umaVez = fn => navigator.locks ? navigator.locks.request("pt-tecsync", {ifAvailable:true}, l => l ? fn() : null) : fn();
@@ -1873,6 +1903,7 @@ function bind(){
   const ap = $("#addparte"); if (ap) ap.onclick = () => parteForm(op, null, k.aEnviar);
   document.querySelectorAll("[data-editparte]").forEach(b => b.onclick = () => parteForm(op, +b.dataset.editparte));
   document.querySelectorAll("[data-delparte]").forEach(b => b.onclick = () => confirmBox(`Excluir a parte T${+b.dataset.delparte+1} com entregas e pagamentos?`, () => upd(o => o.costuras.splice(+b.dataset.delparte,1))));
+  const ps = $("#pdfsandel"); if (ps) ps.onclick = () => { ps.disabled = true; ps.textContent = "Puxando o PDF…"; pdfsSandel(op.id); };
   const pc = $("#pdfcorte"); if (pc) pc.onclick = () => pdfCorte(op);
   document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
     const [kind, p] = b.dataset.add.split("|"); const money = kind === "cp" || kind === "tp";
@@ -1979,7 +2010,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 116, SW_V = 22; // SW_V = número da versão no sw.js
+const APP_V = 117, SW_V = 23; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
