@@ -860,6 +860,13 @@ function heroThaty(){
   const F = S.F; const ab = Math.max(0, F.aberto);
   return `<div class="hero"><div><span class="lbl">Valor em aberto</span><b>${brl(ab)}</b><small class="muted">soma de tudo já feito e ainda não pago</small></div>${S.view!=="inicio"?`<button class="btn sm" data-goto="inicio">Entenda →</button>`:""}</div>`;
 }
+/* costura de cada modelo: 1º o valor definido no produto, 2º o do último envio à oficina, 3º a ficha, 4º o padrão geral */
+const ehCostura = it => /costura/i.test(itemNorm(it).nome || "");
+function costuraProd(prodId){
+  const p = produto(prodId); if (pn(p?.costuraUn) > 0) return pn(p.costuraUn);
+  const t = [...S.ops].filter(o => o.produtoId === prodId).sort((a,b) => (a.num||0)-(b.num||0)).flatMap(o => o.costuras || []).filter(t => pn(t.custoUn) > 0).slice(-1)[0]; if (t) return pn(t.custoUn);
+  const it = (p?.itens || []).find(ehCostura); return (it && itemCusto(it)) || pn(S.cfg.costuraUn);
+}
 function statsProd(prodId){
   const os = S.ops.filter(o => o.produtoId === prodId && !pendente(o));
   const valor = sum(os, o => o.retalho ? 0 : pn(o.kg)*pn(o.precoKg)), kg = sum(os, o => o.retalho ? 0 : pn(o.kg));
@@ -867,20 +874,19 @@ function statsProd(prodId){
   const pecasOp = o => { const c = sum((o.corte||{}).entregas, e => pn(e.qtd)); return c > 0 ? c : pn(o.qtd); };
   const qtd = sum(os, pecasOp), rolos = sum(os, o => o.retalho ? 0 : pn(o.rolos));
   const comPreco = os.filter(o => pn(o.precoKg) > 0).sort((a,b) => (b.num||0)-(a.num||0))[0];
-  const cst = os.flatMap(o => o.costuras || []).filter(t => pn(t.custoUn) > 0).slice(-1)[0];
   // peças por rolo medidas de verdade: só produções já cortadas (peças cortadas ÷ rolos)
   // inclui produções de sobra/retalho (sem rolos): as peças saem dos mesmos rolos
   const med = os.map(o => { const cort = sum((o.corte||{}).entregas, e => pn(e.qtd));
     const feito = cort > 0 && (cort >= pn(o.qtd) || (o.costuras||[]).length || o.concluida || corteFim(o)); return {q: feito ? cort : 0, r: o.retalho ? 0 : pn(o.rolos)}; }).filter(x => x.q > 0);
   const pprReal = sum(med, x => x.r) ? sum(med, x => x.q) / sum(med, x => x.r) : 0, pprCad = pn(produto(prodId)?.ppr);
   return {n: os.length, valor, kg, qtd, rolos, rate: qtd ? valor/qtd : 0, ppr: pprReal || pprCad, pprReal, pprCad, pprFonte: pprReal ? "corte" : pprCad ? "cadastro" : "", kgRolo: rolos ? kg/rolos : pn(produto(prodId)?.kgRolo),
-    precoKg: comPreco ? pn(comPreco.precoKg) : pn(produto(prodId)?.precoKg), costuraUn: cst ? pn(cst.custoUn) : pn(S.cfg.costuraUn)};
+    precoKg: comPreco ? pn(comPreco.precoKg) : pn(produto(prodId)?.precoKg), costuraUn: costuraProd(prodId)};
 }
 function custoPeca(op, k){
   const q = k.qtd || 0;
   const serv = sum(S.lanc.filter(l => l.opId === op.id && l.tipo === "despesa"), l => pn(l.valor));
   const qs = sum(k.partes, t => t.q);
-  const cost = qs ? sum(k.partes, t => t.q*t.un)/qs : pn(S.cfg.costuraUn);
+  const cProd = costuraProd(op.produtoId), cost = qs ? sum(k.partes, t => t.q*t.un)/qs : cProd;
   const it = [
     (() => { const st = statsProd(op.produtoId); const pad = pn(produto(op.produtoId)?.tecidoPc);
       if (pad > 0){ const real = k.porItem; return {n:"Tecido", v: pad, d: `Valor alvo ${brl(pad)} · real desta produção ${real > 0 ? brl(real) + (op.retalho ? "" : ` (${brl(k.custoTecido)} ÷ ${fmt(sum((op.corte||{}).entregas, e => pn(e.qtd)) || k.qtd)} peças)`) : "ainda sem tecido"}`, p:false}; }
@@ -888,7 +894,7 @@ function custoPeca(op, k){
       ? {n:"Tecido", v: st.rate, d:`${brl(st.valor)} de tecido (${fmt(st.rolos)} rolos) ÷ ${fmt(st.qtd)} peças cortadas${pad > 0 ? ` · para a Thaty aparece ${brl(pad)}` : ""}`, p:false}
       : pad > 0 ? {n:"Tecido", v: pad, d:"valor padrão por peça", p:false} : {n:"Tecido", v:0, d:"ainda não comprado", p:true}; })(),
     {n:"Corte", v: k.corteUn || pn(S.cfg.corteUn), d:"valor fixo por peça cortada", p: !k.corteUn},
-    {n:"Costura (oficina)", v: cost, d:"valor por peça costurada", p: !qs},
+    {n:"Costura (oficina)", v: cost, d:"valor por peça costurada" + (adm() && qs && Math.abs(cProd - cost) > 0.004 ? ` nesta produção · próximas: ${brl(cProd)}` : ""), p: !qs},
     {n:"Assessoria", v: pn(S.cfg.assessoria), d:"acompanhamento e conferência, só na entrega", p:false},
   ];
   if (serv > 0.005) it.push({n:"Serviços do pedido", v: q ? serv/q : 0, d:`modelagem, frete etc. ${brl(serv)} ÷ ${fmt(q)} peças`, p:false});
@@ -1254,7 +1260,7 @@ function viewOp(id){
     <div class="step ${cls(2)}"><i>${num(2)}</i><div><div class="row between"><h2>Costura</h2>${ed && k.aEnviar ? `<button class="btn sm pri" id="addparte">+ Enviar ${fmt(k.aEnviar)} pç p/ oficina</button>` : ""}</div>
       <div class="row between small"><span><b>${fmt(k.enviado)}</b> de ${fmt(q)} enviadas às oficinas</span></div>
       ${k.partes.map(t => `<div class="oft">
-        <div class="row between"><b>${esc(t.local||"Oficina")}</b><span class="small muted">enviou ${fmt(t.q)} pç · ${brl(t.un)}/pç · ${fdate(t.data)}</span></div>
+        <div class="row between"><b>${esc(t.local||"Oficina")}</b><span class="small muted">enviou ${fmt(t.q)} pç · ${ed ? "" : `${brl(t.un)}/pç · `}${fdate(t.data)}</span></div>${ed ? `<div><button class="btn sm ghost" data-editparte="${t.idx}">Costura ${brl(t.un)}/pç ✎</button></div>` : ""}
         <div class="row between small"><span>Devolveu <b>${fmt(t.entregue)}</b> de ${fmt(t.q)}</span>${t.aEntregar?`<span class="muted">faltam ${fmt(t.aEntregar)}</span>`:`<span class="chip s3">completo</span>`}</div>${bar(t.entregue,t.q)}
         ${ed && t.aEntregar ? `<div><button class="btn sm pri" data-add="te|${t.idx}">+ Chegou da oficina</button></div>` : ""}
         <details class="mini"><summary>Entregas (${(t.entregas||[]).length})</summary>${hist(t.entregas,"te",t.idx)}${ed && !t.aEntregar ? `<button class="btn sm" data-add="te|${t.idx}">+ Entrega</button>` : ""}</details>
@@ -1941,7 +1947,7 @@ function parteForm(op, idx, sugQtd){
     {name:"local",label:"Oficina",value:t?.local||"",list:locais(),full:true,ph:"Ex.: RONALD - 03"},
     {name:"data",label:"Data de envio",type:"date",value:t?.data||today()},
     {name:"qtd",label:"Peças enviadas",type:"num",value:t?.qtd ?? (sugQtd||"")},
-    {name:"custoUn",label:"Valor da costura por peça (R$)",type:"num",full:true,value:t?.custoUn ?? S.cfg.costuraUn}],
+    {name:"custoUn",label:"Valor da costura por peça (R$)",type:"num",full:true,value:t?.custoUn ?? costuraProd(op.produtoId)}],
     onSave: v => {
       if (!v.local) return "Informe a oficina."; if (!v.qtd) return "Informe as peças enviadas.";
       const o = clone(opById(op.id) || op); o.costuras ||= [];
@@ -1968,6 +1974,7 @@ function insForm(i){
 function prodForm(p){
   const base = p ? (p.itens || []) : ((S.produtos[S.produtos.length - 1] || {}).itens || []);
   let itens = base.map(itemNorm);
+  const cosIt = p ? itens.find(ehCostura) : null, cosAtual = p ? costuraProd(p.id) : pn(S.cfg.costuraUn); itens = itens.filter(it => !ehCostura(it)); // costura tem campo próprio
   const rows = () => itens.map((it,ix)=>`<div class="insrow"><input data-in="${ix}" placeholder="Nome (ex.: etiqueta)" value="${esc(it.nome)}"><input data-iv="${ix}" inputmode="decimal" placeholder="Valor R$" value="${it.valor ? String(it.valor).replace(".", ",") : ""}"><input data-iu="${ix}" inputmode="decimal" placeholder="Unid." value="${it.un || 1}"><span class="small num">${brlPc((it.valor||0)/(it.un||1))}/pç</span><button class="btn sm ghost" data-ir="${ix}" type="button" aria-label="Remover">✕</button></div>`).join("");
   modal(`<h2>${p?"Editar produto":"Novo produto"}</h2>
     <div class="fgrid">${field({name:"pnome",label:"Nome do produto",value:p?.nome||"",full:true})}${field({name:"psku",label:"SKU (opcional)",value:p?.sku||""})}
@@ -1975,7 +1982,8 @@ function prodForm(p){
       ${field({name:"prolo",label:"Peso médio do rolo (kg)",type:"num",value:p?.kgRolo??"",ph:"Ex.: 19"})}
       ${(()=>{const t=p?statsProd(p.id):{};return field({name:"pppr",label:"Peças por rolo"+(t.pprReal?` · medido no corte: ${fmt(t.pprReal,0)}`:""),type:"num",value:p?.ppr||(t.pprReal?Math.round(t.pprReal):""),ph:"Ex.: 115"})})()}
       ${field({name:"ppreco",label:"Preço do kg do tecido (R$)",type:"num",value:p?.precoKg??"",ph:"Ex.: 30,80"})}
-      ${field({name:"ptpc",label:"Tecido por peça para a Thaty (R$, com margem)",type:"num",value:p?.tecidoPc??"",ph:"Ex.: 2,80"})}</div>
+      ${field({name:"ptpc",label:"Tecido por peça para a Thaty (R$, com margem)",type:"num",value:p?.tecidoPc??"",ph:"Ex.: 2,80"})}
+      ${field({name:"pcost",label:"Costura por peça (R$)",type:"num",value:cosAtual||"",ph:"Ex.: 2,80",full:true})}</div>
     <div class="row between"><h3>Insumos / serviços</h3><b id="pcusto" class="num"></b></div>
     <div class="small muted">Valor pago e quantas unidades ele cobre. Ex.: etiqueta R$ 15 por 1.000 unidades = R$ 0,015 por peça.</div>
     <div class="insrow insh small muted"><span>Nome</span><span>Valor R$</span><span>Unid.</span><span>Por peça</span><span></span></div>
@@ -1984,8 +1992,8 @@ function prodForm(p){
     <div class="row between">${p?`<button class="btn danger sm" id="pdel">Excluir produto</button>`:"<span></span>"}<div class="row"><button class="btn ghost" id="pcancel">Cancelar</button><button class="btn pri" id="psave">Salvar</button></div></div>`, () => {
     const draw = () => {
       $("#pitens").innerHTML = rows() || `<div class="small muted">Adicione os insumos e serviços que entram em uma peça.</div>`;
-      const tot = () => { $("#pcusto").textContent = brl(sum(itens, it => (it.valor||0)/(it.un||1))); };
-      tot();
+      const tot = () => { $("#pcusto").textContent = brl(sum(itens, it => (it.valor||0)/(it.un||1)) + pn($("#f_pcost").value)); };
+      tot(); $("#f_pcost").oninput = tot;
       const upd = (el, f) => { const ix = +el.dataset[f[0]]; const v = el.value; if (f[1] === "nome") itens[ix].nome = v; else itens[ix][f[1]] = pn(v) || (f[1] === "un" ? 1 : 0);
         const sp = el.parentNode.querySelector("span"); if (sp) sp.textContent = brlPc((itens[ix].valor||0)/(itens[ix].un||1)) + "/pç"; tot(); };
       document.querySelectorAll("[data-in]").forEach(el => el.oninput = () => upd(el, ["in","nome"]));
@@ -2000,7 +2008,10 @@ function prodForm(p){
       const nome = $("#f_pnome").value.trim(); if (!nome){ toast("Informe o nome do produto."); return; }
       const id = p?.id || "p" + uid();
       itens = itens.filter(it => (it.nome || "").trim()).map(it => ({nome: it.nome.trim(), valor: pn(it.valor), un: pn(it.un) || 1}));
-      write("produtos/"+id, {nome, sku:$("#f_psku").value.trim(), consumoKg:pn($("#f_pcons").value), kgRolo:pn($("#f_prolo").value), ppr:pn($("#f_pppr").value), precoKg:pn($("#f_ppreco").value), tecidoPc:pn($("#f_ptpc").value), itens}); closeModal();
+      const cos = pn($("#f_pcost").value), cosMudou = Math.abs(cos - cosAtual) > 0.0001;
+      if (cos > 0) itens.push({nome: cosIt?.nome || nome + " - COSTURA", valor: cos, un: 1});
+      const cosDef = cos > 0 && (cosMudou || pn(p?.costuraUn) > 0) ? {costuraUn: cos} : {};
+      write("produtos/"+id, {nome, sku:$("#f_psku").value.trim(), consumoKg:pn($("#f_pcons").value), kgRolo:pn($("#f_prolo").value), ppr:pn($("#f_pppr").value), precoKg:pn($("#f_ppreco").value), tecidoPc:pn($("#f_ptpc").value), ...cosDef, itens}); closeModal();
     };
     const pd = $("#pdel"); if (pd) pd.onclick = () => {
       if (S.ops.some(o => o.produtoId === p.id)){ toast("Este produto tem pedidos lançados e não pode ser excluído."); return; }
@@ -2010,7 +2021,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 117, SW_V = 23; // SW_V = número da versão no sw.js
+const APP_V = 118, SW_V = 24; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
