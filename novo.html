@@ -864,11 +864,14 @@ function heroThaty(){
   return `<div class="hero"><div><span class="lbl">Valor em aberto</span><b>${brl(ab)}</b><small class="muted">soma de tudo já feito e ainda não pago</small></div>${S.view!=="inicio"?`<button class="btn sm" data-goto="inicio">Entenda →</button>`:""}</div>`;
 }
 /* costura de cada modelo: 1º o valor definido no produto, 2º o do último envio à oficina, 3º a ficha, 4º o padrão geral */
-const ehCostura = it => /costura/i.test(itemNorm(it).nome || "");
+/* 31/12/2026: a costura da ficha é UM item só: o marcado (cos), senão o que começa com "costura" ("LORE - COSTURA"), senão outro serviço de costura.
+   Material de costura (linha, agulha…) e uma segunda costura são itens comuns da ficha e nunca somem ao salvar */
+const itemCostura = itens => { const L = itens || [], n = it => itemNorm(it).nome || "", c = L.filter(it => /costura/i.test(n(it)));
+  return c.find(it => it.cos) || c.find(it => /(^|\s-)\s*costura/i.test(n(it))) || c.find(it => !/(^|[^a-zà-ú])(linha|fio|agulha|m[aá]quina|[oó]leo|fita|etiqueta|el[aá]stico|z[ií]per|vi[eé]s|tesoura|alfinete|insumo|material)/i.test(n(it))) || null; };
 function costuraProd(prodId){
   const p = produto(prodId); if (pn(p?.costuraUn) > 0) return pn(p.costuraUn);
   const t = [...S.ops].filter(o => o.produtoId === prodId).sort((a,b) => (a.num||0)-(b.num||0)).flatMap(o => o.costuras || []).filter(t => pn(t.custoUn) > 0).slice(-1)[0]; if (t) return pn(t.custoUn);
-  const it = (p?.itens || []).find(ehCostura); return (it && itemCusto(it)) || pn(S.cfg.costuraUn);
+  const it = itemCostura(p?.itens); return (it && itemCusto(it)) || pn(S.cfg.costuraUn);
 }
 function statsProd(prodId){
   const os = S.ops.filter(o => o.produtoId === prodId && !pendente(o));
@@ -2079,8 +2082,8 @@ function insForm(i){
 
 function prodForm(p){
   const base = p ? (p.itens || []) : ((S.produtos[S.produtos.length - 1] || {}).itens || []);
-  let itens = base.map(itemNorm);
-  const cosIt = p ? itens.find(ehCostura) : null, cosAtual = p ? costuraProd(p.id) : pn(S.cfg.costuraUn); itens = itens.filter(it => !ehCostura(it)); // costura tem campo próprio
+  const cosBase = itemCostura(base), cosIt = p && cosBase ? itemNorm(cosBase) : null, cosAtual = p ? costuraProd(p.id) : pn(S.cfg.costuraUn);
+  let itens = base.filter(it => it !== cosBase).map(itemNorm); // só a costura principal tem campo próprio; o resto continua na lista
   const rows = () => itens.map((it,ix)=>`<div class="insrow"><input data-in="${ix}" placeholder="Nome (ex.: etiqueta)" value="${esc(it.nome)}"><input data-iv="${ix}" inputmode="decimal" placeholder="Valor R$" value="${it.valor ? String(it.valor).replace(".", ",") : ""}"><input data-iu="${ix}" inputmode="decimal" placeholder="Unid." value="${it.un || 1}"><span class="small num">${brlPc((it.valor||0)/(it.un||1))}/pç</span><button class="btn sm ghost" data-ir="${ix}" type="button" aria-label="Remover">✕</button></div>`).join("");
   modal(`<h2>${p?"Editar produto":"Novo produto"}</h2>
     <div class="fgrid">${field({name:"pnome",label:"Nome do produto",value:p?.nome||"",full:true})}${field({name:"psku",label:"SKU (opcional)",value:p?.sku||""})}
@@ -2115,7 +2118,7 @@ function prodForm(p){
       const id = p?.id || "p" + uid();
       itens = itens.filter(it => (it.nome || "").trim()).map(it => ({nome: it.nome.trim(), valor: pn(it.valor), un: pn(it.un) || 1}));
       const cos = pn($("#f_pcost").value), cosMudou = Math.abs(cos - cosAtual) > 0.0001;
-      if (cos > 0) itens.push({nome: cosIt?.nome || nome + " - COSTURA", valor: cos, un: 1});
+      if (cos > 0) itens.push({nome: cosIt?.nome || nome + " - COSTURA", valor: cos, un: 1, cos: 1});
       const cosDef = cos > 0 && (cosMudou || pn(p?.costuraUn) > 0) ? {costuraUn: cos} : {};
       write("produtos/"+id, {nome, sku:$("#f_psku").value.trim(), consumoKg:pn($("#f_pcons").value), kgRolo:pn($("#f_prolo").value), ppr:pn($("#f_pppr").value), precoKg:pn($("#f_ppreco").value), tecidoPc:pn($("#f_ptpc").value), ...cosDef, itens}); closeModal();
     };
@@ -2127,7 +2130,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 123, SW_V = 29; // SW_V = número da versão no sw.js
+const APP_V = 124, SW_V = 30; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
