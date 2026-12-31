@@ -1451,6 +1451,13 @@ function sanAjusta(c, eid){
 }
 /* pagamento do corte: o Manuel lança só no app de corte (Sandel) e baixa sozinho aqui: na conta da Thaty (sessão Corte) e no "pago ao cortador".
    Pagamento apagado ou corrigido lá também muda aqui. Se o mesmo valor já foi lançado à mão aqui (até 3 dias de diferença), não conta duas vezes. */
+/* Pix único da semana lançado à mão aqui, sem etapa, que zerou a conta dela: o corte que já estava na conta foi pago nele, então o pagamento lançado depois na Sandel não entra de novo.
+   Compara com a conta como estava na hora em que o Pix foi lançado (criadoEm): o que entrar depois não muda a resposta. */
+function pixFechou(opId, eid, idPag, v){
+  const cob = S.lanc.find(l => l.tipo === "cobranca" && l.opId === opId && l.ref === "corte:" + eid); if (!cob) return false;
+  return S.lanc.some(r => r.tipo === "recebimento" && !r.secao && !r.opId && r.criadoEm && pn(r.valor) > v && (cob.criadoEm||"") <= r.criadoEm &&
+    Math.abs(sum(S.lanc.filter(l => l.id !== idPag && (l.criadoEm||"") <= r.criadoEm), l => (l.tipo === "recebimento" ? -1 : 1) * pn(l.valor))) < 1);
+}
 function sanPagos(c){
   const eid = "sandel-" + c.id, op = S.ops.find(o => ((o.corte||{}).entregas||[]).some(e => e.id === eid)); if (!op) return;
   const pre = "sanpag-" + c.id + "-", pags = (c.pags||[]).filter(p => p && p.id && pn(p.valor) > 0), quer = {}, usados = new Set();
@@ -1458,6 +1465,7 @@ function sanPagos(c){
   pags.forEach(p => { const v = r2(pn(p.valor)), data = String(p.data || today()).slice(0,10);
     const mao = S.lanc.find(l => l.tipo === "recebimento" && !/^(sanpag|tecpag)-/.test(l.id) && !usados.has(l.id) && Math.abs(pn(l.valor) - v) < 0.01 && (!l.opId || l.opId === op.id) && (!l.secao || l.secao === "Corte") && dias(l.data, data) <= 3);
     if (mao){ usados.add(mao.id); return; }
+    if (pixFechou(op.id, eid, pre + p.id, v)) return;
     quer[pre + p.id] = {tipo:"recebimento", opId: op.id, data, valor: v, desc:`Pago no app Corte · ${c.cod||""}${p.forma ? " · " + p.forma : ""}`, secao:"Corte", por:"App Corte"}; });
   Object.entries(quer).forEach(([id, d]) => { const ex = S.lanc.find(l => l.id === id);
     if (ex && Object.keys(d).every(k => ex[k] === d[k])) return;
@@ -2021,7 +2029,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 118, SW_V = 24; // SW_V = número da versão no sw.js
+const APP_V = 119, SW_V = 25; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
