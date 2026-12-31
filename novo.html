@@ -541,9 +541,11 @@ function finance(){
   /* regra: tecido de pedido ligado ao app Tecido só é quitado pelo app Tecido (ou Pix marcado "Tecido"); Pix automático não abate */
   const tecLig = id => { const o = S.ops.find(x => x.id === id); return !!(o && (o.tecPed || (o.rolosTec||[]).length)); };
   const debAuto = deb.filter(d => !(secaoDe(d) === "Tecido" && tecLig(d.opId)));
-  rec.filter(r => r.secao).forEach(r => { sobraSec += apply(deb.filter(d => (!r.opId || d.opId === r.opId) && secaoDe(d) === r.secao), pn(r.valor), r.id); });
-  rec.filter(r => !r.secao && r.opId).forEach(r => { resto.push({id: r.id, v: apply(debAuto.filter(d => d.opId === r.opId), pn(r.valor), r.id)}); });
-  rec.filter(r => !r.secao && !r.opId).forEach(r => resto.push({id: r.id, v: pn(r.valor)}));
+  /* parte do Pix que já se sabe o que pagou (ex.: o tecido que estava junto) vai primeiro para lá; o resto segue a regra normal */
+  const livre = {}; rec.forEach(r => { let v = pn(r.valor); (r.cobre||[]).forEach(c => { const x = Math.min(pn(c.v), v); v -= x - apply(deb.filter(d => d.opId === c.op && secaoDe(d) === c.sec), x, r.id); }); livre[r.id] = v; });
+  rec.filter(r => r.secao).forEach(r => { sobraSec += apply(deb.filter(d => (!r.opId || d.opId === r.opId) && secaoDe(d) === r.secao), livre[r.id], r.id); });
+  rec.filter(r => !r.secao && r.opId).forEach(r => { resto.push({id: r.id, v: apply(debAuto.filter(d => d.opId === r.opId), livre[r.id], r.id)}); });
+  rec.filter(r => !r.secao && !r.opId).forEach(r => resto.push({id: r.id, v: livre[r.id]}));
   resto.forEach(o => { sobra += apply(debAuto, o.v, o.id); });
   const st = d => d.pago >= pn(d.valor) - 0.005 ? "pago" : d.pago > 0 ? "parcial" : "pendente";
   const map = {}; deb.forEach(d => map[d.id] = {pago:d.pago, st:st(d)});
@@ -1451,12 +1453,21 @@ function sanAjusta(c, eid){
 }
 /* pagamento do corte: o Manuel lança só no app de corte (Sandel) e baixa sozinho aqui: na conta da Thaty (sessão Corte) e no "pago ao cortador".
    Pagamento apagado ou corrigido lá também muda aqui. Se o mesmo valor já foi lançado à mão aqui (até 3 dias de diferença), não conta duas vezes. */
-/* Pix único da semana lançado à mão aqui, sem etapa, que zerou a conta dela: o corte que já estava na conta foi pago nele, então o pagamento lançado depois na Sandel não entra de novo.
-   Compara com a conta como estava na hora em que o Pix foi lançado (criadoEm): o que entrar depois não muda a resposta. */
-function pixFechou(opId, eid, idPag, v){
-  const cob = S.lanc.find(l => l.tipo === "cobranca" && l.opId === opId && l.ref === "corte:" + eid); if (!cob) return false;
-  return S.lanc.some(r => r.tipo === "recebimento" && !r.secao && !r.opId && r.criadoEm && pn(r.valor) > v && (cob.criadoEm||"") <= r.criadoEm &&
-    Math.abs(sum(S.lanc.filter(l => l.id !== idPag && (l.criadoEm||"") <= r.criadoEm), l => (l.tipo === "recebimento" ? -1 : 1) * pn(l.valor))) < 1);
+/* Um pagamento só pode contar uma vez. O corte é pago na Sandel e o tecido no app Tecido, e os dois entram aqui sozinhos; o Pix lançado à mão aqui pode já ter vindo com eles dentro.
+   Prova de que estava dentro: SEM contar o pagamento automático, o Pix fecha a conta exata (a conta toda ou, se tem etapa/pedido marcado, só aquela parte).
+   Olha a conta como estava na hora do Pix (criadoEm): o que entrar depois não muda a resposta. Sem prova, conta os dois: pagamento de verdade não some. */
+const pixMao = l => l.tipo === "recebimento" && !/^(sanpag|tecpag)-/.test(l.id);
+/* a resposta fica escrita no próprio Pix (cobre): corrigir um frete ou as folhas depois não faz o pagamento voltar em dobro */
+const jaNoPix = id => S.lanc.some(r => pixMao(r) && (r.cobre||[]).some(c => c.id === id));
+const marcaPix = (r, c) => { const {id, ...d} = clone(S.lanc.find(l => l.id === r.id)); write("lanc/" + id, {...d, cobre:[...(d.cobre||[]).filter(x => x.id !== c.id), c]}); };
+function pixQueFechou(cobs, idPag, v){
+  if (!cobs.length) return null; const desde = cobs.map(c => c.criadoEm || "").sort().pop(), op = cobs[0].opId, sec = secaoDe(cobs[0]);
+  return S.lanc.find(r => { if (!pixMao(r) || !r.criadoEm || r.criadoEm < desde || (r.opId && r.opId !== op) || (r.secao && r.secao !== sec)) return false;
+    const L = S.lanc.filter(l => l.id !== idPag && (l.criadoEm||"") <= r.criadoEm), igual = l => pixMao(l) && (l.criadoEm||"") >= desde && (l.opId||"") === (r.opId||"") && (l.secao||"") === (r.secao||"");
+    if (sum(L.filter(igual), l => pn(l.valor)) < v - 0.01) return false;
+    if (!r.opId && !r.secao) return Math.abs(sum(L, l => (l.tipo === "recebimento" ? -1 : 1) * pn(l.valor))) < 1;
+    const bak = S.lanc; S.lanc = L; let F; try { F = finance(); } finally { S.lanc = bak; }
+    return sum(L.filter(l => l.tipo !== "recebimento" && (!r.opId || l.opId === r.opId) && (!r.secao || secaoDe(l) === r.secao)), l => pn(l.valor) - (F.map[l.id]?.pago || 0)) < 1 && pn(r.valor) - sum(F.aloc[r.id], x => x.x) < 1; }) || null;
 }
 function sanPagos(c){
   const eid = "sandel-" + c.id, op = S.ops.find(o => ((o.corte||{}).entregas||[]).some(e => e.id === eid)); if (!op) return;
@@ -1465,7 +1476,9 @@ function sanPagos(c){
   pags.forEach(p => { const v = r2(pn(p.valor)), data = String(p.data || today()).slice(0,10);
     const mao = S.lanc.find(l => l.tipo === "recebimento" && !/^(sanpag|tecpag)-/.test(l.id) && !usados.has(l.id) && Math.abs(pn(l.valor) - v) < 0.01 && (!l.opId || l.opId === op.id) && (!l.secao || l.secao === "Corte") && dias(l.data, data) <= 3);
     if (mao){ usados.add(mao.id); return; }
-    if (pixFechou(op.id, eid, pre + p.id, v)) return;
+    if (jaNoPix(pre + p.id)) return;
+    const junto = pixQueFechou(S.lanc.filter(l => l.tipo === "cobranca" && l.opId === op.id && l.ref === "corte:" + eid), pre + p.id, v);
+    if (junto){ marcaPix(junto, {id: pre + p.id, op: op.id, sec: "Corte", v}); return; }
     quer[pre + p.id] = {tipo:"recebimento", opId: op.id, data, valor: v, desc:`Pago no app Corte · ${c.cod||""}${p.forma ? " · " + p.forma : ""}`, secao:"Corte", por:"App Corte"}; });
   Object.entries(quer).forEach(([id, d]) => { const ex = S.lanc.find(l => l.id === id);
     if (ex && Object.keys(d).every(k => ex[k] === d[k])) return;
@@ -1547,8 +1560,10 @@ function syncPagTecido(){
         const bak = S.lanc; S.lanc = bak.filter(l => !/^tecpag-/.test(l.id)); let F0; try { F0 = finance(); } finally { S.lanc = bak; }
         const cobT = S.lanc.filter(l => l.tipo === "cobranca" && opsRef.includes(l.opId) && secaoDe(l) === "Tecido");
         const falta = Math.max(0, sum(cobT, l => pn(l.valor) - (F0.map[l.id]?.pago || 0)));
-        const rec = Math.round(Math.min(pn(v.recebido), falta) * 100) / 100; // pago no app Tecido conta, mas só o que o Pix daqui ainda não cobriu
+        let rec = Math.round(Math.min(pn(v.recebido), falta) * 100) / 100; // pago no app Tecido conta, mas só o que o Pix daqui ainda não cobriu
         const opP = opsRef.length === 1 ? opsRef[0] : "";
+        const junto = rec > 0.005 && opP ? pixQueFechou(cobT, id, rec) : null; // o tecido veio no mesmo Pix que fechou a conta: marca no Pix e não conta de novo
+        if (junto){ marcaPix(junto, {id, op: opP, sec: "Tecido", v: rec}); rec = 0; }
         if (rec > 0.005 && (!ex || Math.abs(pn(ex.valor) - rec) > 0.005 || (ex.opId || "") !== opP))
           write("lanc/" + id, {tipo:"recebimento", opId: opP, data: ex?.data || today(), valor: rec, desc:`Pago no app Tecido · compra de ${fdate(v.data)}`, secao:"Tecido", por:"App Tecido", criadoEm: ex?.criadoEm || new Date().toISOString()});
         else if (rec <= 0.005 && ex) write("lanc/" + id, null);
@@ -1630,6 +1645,7 @@ function lancForm(tipo, l, opIdDefault, extra0 = {}){
       if (v.arquivo){ if (v.arquivo === arqUp) anexo = anexoUp; else { try { anexo = await uploadFile(v.arquivo); arqUp = v.arquivo; anexoUp = anexo; } catch(e){ return String(e); } } }
       const rec = {...(l?clone(l):{}), por: l?.por || S.user, id: idLanc, tipo, opId: v.opId, data: v.data, valor: r2(v.valor), desc: v.desc, anexo, criadoEm: l?.criadoEm || new Date().toISOString()};
       if (tipo !== "recebimento") rec.cat = v.cat; else rec.secao = v.secao;
+      if (l && rec.cobre && pn(l.valor) !== rec.valor) delete rec.cobre; // mudou o valor do Pix: confere de novo o que veio dentro dele
       if (tipo === "despesa"){ rec.qtd = v.qtd; rec.un = r2(v.un); }
       try { await Promise.race([saveLanc(rec), new Promise((_, rj) => setTimeout(() => rj(new Error("tempo")), 20000))]); }
       catch(e){ return `Sem resposta. Toque ${novo ? "Lançar" : "Salvar"} de novo.`; }
@@ -2029,7 +2045,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 119, SW_V = 25; // SW_V = número da versão no sw.js
+const APP_V = 120, SW_V = 26; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
