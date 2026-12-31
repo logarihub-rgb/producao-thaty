@@ -1084,7 +1084,7 @@ function viewProducoes(){
   const ger = secsDe("");
   const verEnt = S.verEnt; S.verEnt = 0;
   return `<div class="row between"><h1>Pedidos</h1></div>
-  ${adm() ? precisaHTML() : ""}${pedidosHtml()}
+  ${adm() ? precisaHTML() + tecLivreHTML() : ""}${pedidosHtml()}
   ${ab.length ? `<div class="oplist">${ab.map(x=>opCard(x.o)).join("")}</div>` : `<div class="empty">Nenhum pedido em andamento.</div>`}
   ${ger.tot > 0.005 ? `<div class="oplist">${pagBloco(ger)}</div>` : ""}
   ${fe.length ? `<details class="mini ent"${verEnt ? " open" : ""}><summary><span>✓ Pedidos entregues (${fe.length})</span><span class="entv"></span></summary><div class="oplist" style="margin-top:10px">${fe.map(x=>opCard(x.o)).join("")}</div></details>` : ""}`;
@@ -1359,7 +1359,7 @@ async function tecCompras(silencioso){
   const r = await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"});
   const j = await r.json(); if (!j || !j.ok) throw new Error(j?.erro || "Erro no app Tecido");
   try { localStorage.setItem("tec_pin", pin); } catch(e){}
-  const d = j.data; const lista = [...(d.vendas||[]), ...((d.inv && d.inv.retiradas)||[])];
+  const d = j.data; const lista = [...(d.vendas||[]), ...((d.inv && d.inv.retiradas)||[])]; S._tecD = d;
   // para o lucro: todas as vendas da Thaty (inclusive as antigas, sem rolos) + retiradas com rolos (as outras espelham uma venda)
   S._tecCompras = [...(d.vendas||[]), ...((d.inv && d.inv.retiradas)||[]).filter(v => (v.rolos||[]).length)].filter(v => /tha|tati|taty/i.test(v.cliente||""));
   try { localStorage.setItem("pt_tec_luc", JSON.stringify(S._tecCompras.map(v => ({tipo:v.tipo, aba:v.aba, linha:v.linha, valorReal:v.valorReal, estimado:v.estimado, frete:v.frete, recebido:v.recebido, pago:v.pago, lucro:v.lucro, cliente:v.cliente})))); } catch(e){}
@@ -1535,6 +1535,32 @@ const comprasLivres = d => [...(d.vendas||[]), ...((d.inv && d.inv.retiradas)||[
   const ref = `${v.aba}|${v.linha}`, donos = S.ops.filter(o => o.tecPed === ref || (o.rolosTec||[]).some(x => x.k.startsWith(ref + "|"))), us = new Set(S.ops.flatMap(o => (o.rolosTec||[]).map(x => x.k))), livre = {};
   if (!donos.some(o => o.tecPed === ref && !(o.rolosTec||[]).length)) (v.rolos||[]).forEach((x, i) => { if (!us.has(`${ref}|${i}`)) livre[x.cor] = (livre[x.cor]||0) + 1; });
   return {v, inteira: !donos.length, livre}; });
+/* tecido que a Thaty já comprou no app Tecido e ainda está sem produção: aparece pronto (rolos, cores, pago) e ele só vincula */
+const tecSobra = () => S._tecD ? comprasLivres(S._tecD).filter(x => sum(Object.values(x.livre)) > 0) : [];
+const tecPagoTxt = v => { const t = pn(v.valorReal) || pn(v.estimado), f = t - pn(v.recebido); return v.pago || f < 1 ? `<span style="color:var(--ok)">pago ✓</span>` : `<span style="color:var(--warn)">falta ${brl(f)}</span>`; };
+const coresTxt = m => Object.entries(m).map(([c, n]) => `${c} ${n}`).join(" · ");
+function tecLivreHTML(){ const L = tecSobra(); if (!L.length) return "";
+  return L.map(x => { const n = sum(Object.values(x.livre)), ref = `${x.v.aba}|${x.v.linha}`; return `<div class="card"><div class="lbl">Tecido comprado, sem produção</div>
+    <div class="row between"><b>${n} rolo${n > 1 ? "s" : ""} · compra de ${fdate(x.v.data).slice(0,5)}</b><b>${tecPagoTxt(x.v)}</b></div>
+    <div class="small muted">${esc(coresTxt(x.livre))}</div>
+    <button class="btn pri" style="width:100%" data-tecvinc="${esc(ref)}">Vincular à produção</button></div>`; }).join(""); }
+function tecVincular(ref, novaP){
+  const x = tecSobra().find(z => `${z.v.aba}|${z.v.linha}` === ref); if (!x) return;
+  const v = x.v, us = new Set(S.ops.flatMap(o => (o.rolosTec||[]).map(z => z.k)));
+  const rs = (v.rolos||[]).map((z, i) => ({k: `${ref}|${i}`, cor: z.cor, kg: pn(z.kg), precoKg: pn(v.precoKg), compra: v.data})).filter(z => !us.has(z.k));
+  const liga = op => { saveOp({...clone(op), rolosTec: rs, rolos: rs.length, kg: r2(sum(rs, z => z.kg)), precoKg: pn(v.precoKg), retalho: false, ...(x.inteira && v.tipo !== "pronta" ? {tecPed: ref} : {})});
+    closeModal(); toast(`${rs.length} rolos ligados ao ${opCode(op)} ✓`); go("producoes", op.id); S._tecSync = false; syncPagTecido(); };
+  const bt = (id, t, sub) => `<button class="btn pergb" type="button" data-v="${esc(id)}"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+  const ops = sortedOps().filter(o => semTecido(o) && !pendente(o) && !o.concluida && !pn(o.kg));
+  const lista = novaP || !ops.length ? S.produtos.map(p => bt("p:" + p.id, p.nome)) : [...ops.map(o => bt("o:" + o.id, `${opCode(o)} · ${produto(o.produtoId)?.nome || ""}`, `${fmt(pn(o.qtd))} peças`)), bt("nova", "+ Produção nova")];
+  modal(`<h2>${novaP || !ops.length ? "Produção nova: qual modelo?" : "Vincular a qual produção?"}</h2><p style="margin:0">${rs.length} rolos: ${esc(coresTxt(x.livre))}</p>${lista.join("")}<button class="btn ghost" id="tvc" type="button">Cancelar</button>`, () => {
+    $("#tvc").onclick = closeModal;
+    document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { const id = b.dataset.v;
+      if (id === "nova") return tecVincular(ref, 1);
+      if (id.startsWith("o:")) return liga(S.ops.find(o => o.id === id.slice(2)));
+      const pid = id.slice(2), {ppr} = pprModelo(pid), cs = {}; rs.forEach(z => { const c = corCanon(z.cor); cs[c] = (cs[c]||0) + 1; });
+      const n = criarOpDireta(pid, Object.entries(cs).map(([cor, q]) => ({cor, rolos: q, qtd: Math.round(q * ppr)})), ""); liga(S.ops.find(o => o.id === n.id)); }); });
+}
 /* liga a produção ao app Tecido. A compra é lançada lá uma vez só: se o tecido já foi comprado, a produção usa essa compra e NUNCA cria outro pedido.
    Mesmas cores e rolos: liga sozinha (kg, rolos e pagamento vêm juntos). Cores diferentes ou compra dividida: espera ele escolher os rolos. Só cria pedido lá quando não há tecido comprado sobrando. */
 const TEC_INDO = new Set();
@@ -1595,7 +1621,7 @@ function syncPagTecido(){
   setTimeout(() => umaVez(async () => {
     try {
       const compras = await tecCompras(true).catch(() => []); S._sanOk = false; // sem o Tecido, o corte e o pagamento da Sandel entram do mesmo jeito
-      if (S._tecCompras){ if (S.view === "inicio" && !S.opId) render(); }
+      if (S._tecCompras){ if (!S.opId && (S.view === "inicio" || (S.view === "producoes" && tecSobra().length)) && !$("#modal-root").innerHTML) render(); }
       // pedidos ligados ao app Tecido: quando os kg forem entregues lá, o valor real entra aqui
       const todas = await (async () => { try { const pin = localStorage.getItem("tec_pin"); if (!pin) return []; const j = await (await fetch(TEC_API, {method:"POST", body:JSON.stringify({pin, action:"dados", p:{force:false, ev:""}}), redirect:"follow"})).json(); return j && j.ok ? (j.data.vendas||[]) : []; } catch(e){ return []; } })();
       S.ops.filter(o => o.tecPed).forEach(o => { const v = todas.find(x => `${x.aba}|${x.linha}` === o.tecPed); if (!v) return;
@@ -1929,6 +1955,7 @@ function bind(){
   const ea = $("#extall"); if (ea) ea.onclick = () => { S.extTodos = true; render(); };
   const npd = $("#novoped"); if (npd) npd.onclick = pedidoForm;
   document.querySelectorAll("[data-pedst]").forEach(b => b.onclick = e => { e.stopPropagation(); const [id, s] = b.dataset.pedst.split("|"); const p = S.pedidos.find(x => x.id === id); if (!p) return; const {id:_, ...d} = p; const go_ = () => { S.pedAberto = id; write("pedidos/" + id, {...d, status:s}); toast(s === "aceito" ? "Pedido aceito ✓" : s === "produzindo" ? "Movido para 'Já viraram produção'" : "Feito"); }; if (s === "produzindo") confirmBox("Este pedido já virou produção? Ele sai da lista e fica em 'Já viraram produção'.", go_); else go_(); });
+  document.querySelectorAll("[data-tecvinc]").forEach(b => b.onclick = () => tecVincular(b.dataset.tecvinc));
   document.querySelectorAll("[data-rolostec]").forEach(b => b.onclick = () => { const op = opById(b.dataset.rolostec); if (op) rolosTecForm(op); });
   document.querySelectorAll("[data-aceitar]").forEach(b => b.onclick = e => { e.stopPropagation(); const op = opById(b.dataset.aceitar); if (op) aceitarOp(op); });
   document.querySelectorAll("[data-recusar]").forEach(b => b.onclick = e => { e.stopPropagation(); const op = opById(b.dataset.recusar); if (!op) return;
@@ -2100,7 +2127,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 122, SW_V = 28; // SW_V = número da versão no sw.js
+const APP_V = 123, SW_V = 29; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
