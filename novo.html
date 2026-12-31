@@ -352,6 +352,7 @@ body::before{display:none}
 .lg-row .lg-ic2{width:32px;text-align:center;font-size:18px;flex:none}.lg-row .lg-tx{flex:1;min-width:0}.lg-row .lg-tx b{display:block;font-size:15px;font-weight:600}.lg-row .lg-tx small{color:var(--muted);font-size:12.5px}.lg-row em{color:var(--muted);font-style:normal;font-size:18px}
 .lg-prec{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px}
 .lg-prec-i{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid var(--c);padding:8px 10px;margin:6px 0 0;color:var(--ink);font:inherit;cursor:pointer;min-height:44px}.lg-prec-i b{display:block;font-size:15px}.lg-prec-i small{color:var(--muted);font-size:13px}
+.pergb{display:block;width:100%;text-align:left;white-space:normal;min-height:58px;padding:10px 14px}.pergb b{display:block;font-size:16px}.pergb small{color:var(--muted);font-size:13.5px;font-weight:400}
 .lg-crumb{margin-bottom:-4px}.lg-crumb .btn{min-height:36px}
 </style>
 <script>/* identifica este celular para a aba Segurança da Logari (13/12/2026) */
@@ -542,7 +543,7 @@ function finance(){
   const tecLig = id => { const o = S.ops.find(x => x.id === id); return !!(o && (o.tecPed || (o.rolosTec||[]).length)); };
   const debAuto = deb.filter(d => !(secaoDe(d) === "Tecido" && tecLig(d.opId)));
   /* parte do Pix que já se sabe o que pagou (ex.: o tecido que estava junto) vai primeiro para lá; o resto segue a regra normal */
-  const livre = {}; rec.forEach(r => { let v = pn(r.valor); (r.cobre||[]).forEach(c => { const x = Math.min(pn(c.v), v); v -= x - apply(deb.filter(d => d.opId === c.op && secaoDe(d) === c.sec), x, r.id); }); livre[r.id] = v; });
+  const livre = {}; rec.forEach(r => { let v = pn(r.valor); (r.cobre||[]).forEach(c => { const x = Math.min(pn(c.v), v); v -= x - apply(deb.filter(d => (!c.op || d.opId === c.op) && secaoDe(d) === c.sec), x, r.id); }); livre[r.id] = v; });
   rec.filter(r => r.secao).forEach(r => { sobraSec += apply(deb.filter(d => (!r.opId || d.opId === r.opId) && secaoDe(d) === r.secao), livre[r.id], r.id); });
   rec.filter(r => !r.secao && r.opId).forEach(r => { resto.push({id: r.id, v: apply(debAuto.filter(d => d.opId === r.opId), livre[r.id], r.id)}); });
   rec.filter(r => !r.secao && !r.opId).forEach(r => resto.push({id: r.id, v: livre[r.id]}));
@@ -701,7 +702,7 @@ const crumbBuscar = () => `<div class="row lg-crumb"><button class="btn sm ghost
 function aPagarOficinas(){ return sum(S.ops, o => { const k = calc(o); return k.corteAPagar + k.costuraAPagar; }); }
 function deveThaty(){ return sum(S.ops.filter(o => !pendente(o)), o => secsDe(o.id).tot) + secsDe("").tot; }
 function precisaItens(){
-  const L = [];
+  const L = duvidas().map(d => ({c:"var(--bad)", t:`Conferir um pagamento de ${brl(d.a ? d.a.v : pn(d.q.valor))}`, d:"Pode ser o mesmo Pix. Toque para responder", go:"perguntaPag(1)"})).slice(0, 1);
   sortedOps().filter(pendente).forEach(o => L.push({c:"var(--bad)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: pedido novo da Thaty`, d:"Aceite para começar", go:`go('producoes','${o.id}')`}));
   sortedOps().filter(o => !pendente(o) && !o.retalho && !pn(o.kg) && !o.concluida && !o.tecPed).forEach(o => L.push({c:"var(--warn)", t:`${opCode(o)} · ${produto(o.produtoId)?.nome || ""}: falta o tecido`, d:"Lançar o tecido comprado", go:`go('producoes','${o.id}')`}));
   const of = aPagarOficinas(); if (of > 0.005) L.push({c:"var(--warn)", t:`Você paga cortador e oficinas: ${brl(of)}`, d:"Ver quem recebe quanto", go:`S.fin.op='todas';go('financeiro')`});
@@ -1458,26 +1459,27 @@ function sanAjusta(c, eid){
    Olha a conta como estava na hora do Pix (criadoEm): o que entrar depois não muda a resposta. Sem prova, conta os dois: pagamento de verdade não some. */
 const pixMao = l => l.tipo === "recebimento" && !/^(sanpag|tecpag)-/.test(l.id);
 /* a resposta fica escrita no próprio Pix (cobre): corrigir um frete ou as folhas depois não faz o pagamento voltar em dobro */
-const jaNoPix = id => S.lanc.some(r => pixMao(r) && (r.cobre||[]).some(c => c.id === id));
 const marcaPix = (r, c) => { const {id, ...d} = clone(S.lanc.find(l => l.id === r.id)); write("lanc/" + id, {...d, cobre:[...(d.cobre||[]).filter(x => x.id !== c.id), c]}); };
 function pixQueFechou(cobs, idPag, v){
   if (!cobs.length) return null; const desde = cobs.map(c => c.criadoEm || "").sort().pop(), op = cobs[0].opId, sec = secaoDe(cobs[0]);
-  return S.lanc.find(r => { if (!pixMao(r) || !r.criadoEm || r.criadoEm < desde || (r.opId && r.opId !== op) || (r.secao && r.secao !== sec)) return false;
+  return S.lanc.find(r => { if (!pixMao(r) || (r.sep||[]).includes(idPag) || !r.criadoEm || r.criadoEm < desde || (r.opId && r.opId !== op) || (r.secao && r.secao !== sec)) return false;
     const L = S.lanc.filter(l => l.id !== idPag && (l.criadoEm||"") <= r.criadoEm), igual = l => pixMao(l) && (l.criadoEm||"") >= desde && (l.opId||"") === (r.opId||"") && (l.secao||"") === (r.secao||"");
     if (sum(L.filter(igual), l => pn(l.valor)) < v - 0.01) return false;
     if (!r.opId && !r.secao) return Math.abs(sum(L, l => (l.tipo === "recebimento" ? -1 : 1) * pn(l.valor))) < 1;
     const bak = S.lanc; S.lanc = L; let F; try { F = finance(); } finally { S.lanc = bak; }
     return sum(L.filter(l => l.tipo !== "recebimento" && (!r.opId || l.opId === r.opId) && (!r.secao || secaoDe(l) === r.secao)), l => pn(l.valor) - (F.map[l.id]?.pago || 0)) < 1 && pn(r.valor) - sum(F.aloc[r.id], x => x.x) < 1; }) || null;
 }
+const dias = (a, b) => Math.abs(new Date((a||today()) + "T12:00") - new Date((b||today()) + "T12:00")) / 864e5;
 function sanPagos(c){
   const eid = "sandel-" + c.id, op = S.ops.find(o => ((o.corte||{}).entregas||[]).some(e => e.id === eid)); if (!op) return;
   const pre = "sanpag-" + c.id + "-", pags = (c.pags||[]).filter(p => p && p.id && pn(p.valor) > 0), quer = {}, usados = new Set();
-  const dias = (a, b) => Math.abs(new Date((a||today()) + "T12:00") - new Date((b||today()) + "T12:00")) / 864e5;
+  Object.keys(S._mesmo ||= {}).forEach(k => { if (k.startsWith(pre)) delete S._mesmo[k]; });
   pags.forEach(p => { const v = r2(pn(p.valor)), data = String(p.data || today()).slice(0,10);
-    const mao = S.lanc.find(l => l.tipo === "recebimento" && !/^(sanpag|tecpag)-/.test(l.id) && !usados.has(l.id) && Math.abs(pn(l.valor) - v) < 0.01 && (!l.opId || l.opId === op.id) && (!l.secao || l.secao === "Corte") && dias(l.data, data) <= 3);
-    if (mao){ usados.add(mao.id); return; }
-    if (jaNoPix(pre + p.id)) return;
-    const junto = pixQueFechou(S.lanc.filter(l => l.tipo === "cobranca" && l.opId === op.id && l.ref === "corte:" + eid), pre + p.id, v);
+    const dentro = S.lanc.find(r => pixMao(r) && (r.cobre||[]).some(x => x.id === pre + p.id)); if (dentro){ usados.add(dentro.id); return; }
+    const cobs = S.lanc.filter(l => l.tipo === "cobranca" && l.opId === op.id && l.ref === "corte:" + eid);
+    const mao = S.lanc.find(l => pixMao(l) && !usados.has(l.id) && !(l.sep||[]).includes(pre + p.id) && Math.abs(pn(l.valor) - v) < 0.01 && (!l.opId || l.opId === op.id) && (!l.secao || l.secao === "Corte") && dias(l.data, data) <= 3);
+    if (mao){ usados.add(mao.id); if (!mao.secao && !pixQueFechou(cobs, pre + p.id, v)) S._mesmo[pre + p.id] = {r: mao.id, a: {id: pre + p.id, op: op.id, sec: "Corte", v}, data}; return; }
+    const junto = pixQueFechou(cobs, pre + p.id, v);
     if (junto){ marcaPix(junto, {id: pre + p.id, op: op.id, sec: "Corte", v}); return; }
     quer[pre + p.id] = {tipo:"recebimento", opId: op.id, data, valor: v, desc:`Pago no app Corte · ${c.cod||""}${p.forma ? " · " + p.forma : ""}`, secao:"Corte", por:"App Corte"}; });
   Object.entries(quer).forEach(([id, d]) => { const ex = S.lanc.find(l => l.id === id);
@@ -1486,6 +1488,37 @@ function sanPagos(c){
   S.lanc.filter(l => l.id.startsWith(pre) && !quer[l.id]).forEach(l => write("lanc/" + l.id, null));
   const psp = "sp-" + c.id + "-", at = (op.corte.pagamentos||[]), novo = [...at.filter(x => !String(x.id||"").startsWith(psp)), ...pags.map(p => ({id: psp + p.id, data: String(p.data || today()).slice(0,10), valor: r2(pn(p.valor)), obs: "App Corte"}))];
   if (JSON.stringify(at) !== JSON.stringify(novo)){ const o = clone(op); o.corte.pagamentos = novo; saveOp(o); }
+}
+/* Quando a conta não fecha certinho, o app não tem como saber se o corte/tecido estava dentro do Pix: pergunta ao Manuel uma vez, e a resposta fica no Pix (cobre = estava dentro, sep = é outro) */
+function duvidas(){
+  if (!adm() || !S.fresh) return [];
+  const novo = l => (l.criadoEm||"") && dias(l.criadoEm.slice(0,10)) <= 10, mao = S.lanc.filter(pixMao), L = [], sep = (r, id) => (r.sep||[]).includes(id);
+  const fecha = em => Math.abs(sum(S.lanc.filter(l => (l.criadoEm||"") <= em), l => (l.tipo === "recebimento" ? -1 : 1) * pn(l.valor))) < 1; // com os dois contados a conta zerou: são dois mesmo
+  S.lanc.filter(l => /^(sanpag|tecpag)-/.test(l.id)).forEach(a => { const v = pn(a.valor);
+    const r = mao.filter(r => (novo(a) || novo(r)) && dias(r.data, a.data) <= 3 && pn(r.valor) - sum(r.cobre||[], c => pn(c.v)) > v - 0.01 && (!r.opId || !a.opId || r.opId === a.opId) && (!r.secao || r.secao === a.secao) && !sep(r, a.id) && !fecha([r.criadoEm||"", a.criadoEm||""].sort().pop()))
+      .sort((x, y) => dias(x.data, a.data) - dias(y.data, a.data) || pn(y.valor) - pn(x.valor))[0];
+    if (r) L.push({k:"dentro", key: a.id + r.id, r, a: {id: a.id, op: a.opId || "", sec: a.secao, v}, data: a.data, contaDois: true}); });
+  Object.values(S._mesmo||{}).forEach(m => { const r = mao.find(x => x.id === m.r); if (r && novo(r) && !sep(r, m.a.id)) L.push({k:"dentro", key: m.a.id + r.id, r, a: m.a, data: m.data, contaDois: false}); });
+  mao.forEach((r, i) => mao.slice(i + 1).forEach(q => { if ((novo(r) || novo(q)) && r.data === q.data && Math.abs(pn(r.valor) - pn(q.valor)) < 0.01 && (r.opId||"") === (q.opId||"") && (r.secao||"") === (q.secao||"") && !sep(r, q.id) && !sep(q, r.id)){
+    const [a, b] = (r.criadoEm||"") <= (q.criadoEm||"") ? [r, q] : [q, r]; L.push({k:"igual", key: a.id + b.id, r: a, q: b, contaDois: true}); } }));
+  return L;
+}
+const contaFica = v => Math.abs(v) < 0.01 ? "a conta dela fica zerada" : v > 0 ? `ela fica devendo ${brl(v)}` : `ela fica com ${brl(-v)} de crédito`;
+function perguntaPag(pedido){
+  const vistos = S._pergVista ||= new Set(), d = duvidas().find(x => pedido || !vistos.has(x.key)); if (!d) return;
+  if (!pedido && (SO_SYNC || document.hidden || $("#modal-root").innerHTML || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || ""))) return;
+  vistos.add(d.key); const s = finance().saldo, v = d.a ? d.a.v : pn(d.q.valor), um = d.contaDois ? s + v : s, dois = d.contaDois ? s : s - v, dt = x => fdate(x).slice(0,5);
+  const op = d.a && S.ops.find(o => o.id === d.a.op), oq = d.a ? (d.a.sec === "Corte" ? "corte" : "tecido") : "";
+  const [tit, txt, b1, b2] = d.k === "igual"
+    ? ["É o mesmo Pix?", `Tem dois pagamentos de ${brl(v)} no dia ${dt(d.r.data)}.`, "É o mesmo, apagar o repetido", "São dois pagamentos"]
+    : [`O ${oq} já estava neste Pix?`, `Pix de ${brl(pn(d.r.valor))} lançado aqui em ${dt(d.r.data)}.\n${oq === "corte" ? "Corte" : "Tecido"}${op ? " da " + opCode(op) : ""}: ${brl(v)}, pago no app ${oq === "corte" ? "Sandel" : "Tecido"} em ${dt(d.data)}.`, "Já estava no Pix", "Foi outro pagamento"];
+  const bt = (id, t, sub) => `<button class="btn pergb" id="${id}" type="button"><b>${esc(t)}</b><small>${esc(sub)}</small></button>`;
+  modal(`<h2>${esc(tit)}</h2><p style="white-space:pre-line;margin:0">${esc(txt)}</p>${bt("pgum", b1, "Conta uma vez: " + contaFica(um))}${bt("pgdois", b2, "Conta os dois: " + contaFica(dois))}<button class="btn ghost" id="pgdep" type="button">Responder depois</button>`, () => {
+    const fim = () => { closeModal(); render(); S._tecSync = false; syncPagTecido(); setTimeout(perguntaPag, 700); };
+    const separa = (r, id) => { const {id: rid, ...x} = clone(S.lanc.find(l => l.id === r.id)); write("lanc/" + rid, {...x, sep: [...(x.sep||[]), id]}); };
+    $("#pgum").onclick = () => { if (d.k === "igual") write("lanc/" + d.q.id, null); else { marcaPix(d.r, d.a); if (S.lanc.some(l => l.id === d.a.id)) write("lanc/" + d.a.id, null); } fim(); };
+    $("#pgdois").onclick = () => { separa(d.r, d.a ? d.a.id : d.q.id); fim(); };
+    $("#pgdep").onclick = closeModal; });
 }
 /* produto da Thaty pelo nome do modelo do corte ("New baby look lore" → "LORE - BABY LOOK"): o que tiver mais palavras iguais */
 const nrmP = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
@@ -1573,7 +1606,7 @@ function syncPagTecido(){
       if (novos){ S._deNovo = 1; setTimeout(() => { S._deNovo = 0; S._tecSync = false; syncPagTecido(); }, 4000); }
     } catch(e){}
     for (let i = 0; pendentes && i < 200; i++) await new Promise(r => setTimeout(r, 300));
-  }).then(() => { if (!S._deNovo){ avisaSync(!!S._sanOk); pdfsSandel(); } }), 1500);
+  }).then(() => { if (!S._deNovo){ avisaSync(!!S._sanOk); pdfsSandel(); setTimeout(perguntaPag, 500); } }), 1500);
 }
 /* o app da Thaty e a cópia escondida que o app de corte abre não sincronizam ao mesmo tempo */
 const umaVez = fn => navigator.locks ? navigator.locks.request("pt-tecsync", {ifAvailable:true}, l => l ? fn() : null) : fn();
@@ -1636,7 +1669,7 @@ function lancForm(tipo, l, opIdDefault, extra0 = {}){
   fields.push({name:"arquivo",label:l?.anexo?"Trocar comprovante (opcional)":tipo==="despesa"?"Comprovante (print da corrida, nota, risco)":"Comprovante (opcional)",type:"file",hint:"Foto ou PDF, até 15 MB."});
   form({title:(novo?"Novo ":"Editar ")+titles[tipo], fields,
     live: tipo === "recebimento" ? v => prevAloc(v, l) : tipo === "despesa" ? v => `<div class="calcbox"><span>${fmt(v.qtd||0)} × ${brl(v.un||0)}</span><b style="font-size:20px">Total ${brl((v.qtd||0)*(v.un||0))}</b></div>` : null,
-    extra: (l?.anexo ? `<div class="row small">Anexo atual: ${anexoHtml(l.anexo)}</div>` : "") + (!novo ? `<button class="btn danger sm" id="dell" type="button">Excluir lançamento</button>` : ""),
+    extra: (l?.cobre?.length || l?.sep?.length ? `<div class="row between small"><span class="muted">${l.cobre?.length ? "Dentro deste Pix: " + l.cobre.map(c => c.sec.toLowerCase() + " " + brl(c.v)).join(", ") : "Você respondeu que é outro pagamento"}</span><button class="btn sm" id="pgnovo" type="button">Perguntar de novo</button></div>` : "") + (l?.anexo ? `<div class="row small">Anexo atual: ${anexoHtml(l.anexo)}</div>` : "") + (!novo ? `<button class="btn danger sm" id="dell" type="button">Excluir lançamento</button>` : ""),
     saveLabel: novo ? "Lançar" : "Salvar",
     onSave: async v => {
       if (tipo === "despesa"){ if (!v.qtd) v.qtd = 1; v.valor = v.qtd * v.un; }
@@ -1649,7 +1682,9 @@ function lancForm(tipo, l, opIdDefault, extra0 = {}){
       if (tipo === "despesa"){ rec.qtd = v.qtd; rec.un = r2(v.un); }
       try { await Promise.race([saveLanc(rec), new Promise((_, rj) => setTimeout(() => rj(new Error("tempo")), 20000))]); }
       catch(e){ return `Sem resposta. Toque ${novo ? "Lançar" : "Salvar"} de novo.`; }
+      if (tipo === "recebimento") setTimeout(perguntaPag, 500);
     }});
+  const pn2 = $("#pgnovo"); if (pn2) pn2.onclick = () => { const {id, cobre, sep, ...x} = clone(l); write("lanc/" + id, x); (S._pergVista ||= new Set()).clear(); closeModal(); S._tecSync = false; syncPagTecido(); };
   const d = $("#dell"); if (d) d.onclick = () => { closeModal(); confirmBox("Excluir este lançamento? O comprovante fica guardado.", () => write("lanc/"+l.id, null)); };
   const fc = $("#f_cat"), fv = $("#f_un");
   if (tipo === "despesa" && fc && fv && !l){ let ult = fv.value; fc.addEventListener("change", () => { const p = padraoServ(fc.value); if (!fv.value || fv.value === ult){ fv.value = p ? String(p).replace(".",",") : ""; ult = fv.value; fv.dispatchEvent(new Event("input",{bubbles:true})); } }); }
@@ -2045,7 +2080,7 @@ function prodForm(p){
 }
 
 /* ---------- login e sincronização ---------- */
-const APP_V = 120, SW_V = 26; // SW_V = número da versão no sw.js
+const APP_V = 121, SW_V = 27; // SW_V = número da versão no sw.js
 const THATY_K = "aUOFp9z__LOj-nDHiExl2OLX";
 function viewLogin(){
   return `<div class="login"><img class="lg-logo" src="novo-192.png?v=rosa" alt="" width="84" height="84"><div class="brand" style="justify-content:center">Produção <em>Thaty ✨</em></div>
